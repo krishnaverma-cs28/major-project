@@ -1,6 +1,9 @@
 /**
- * AgriTrace 360 - QR Scanner & Audio Feedback Controller
- * Handles live webcam camera feeds, image file decoding, simulated laser scanning, and audio chimes.
+ * AgriTrace 360 - L1 Presentation: QR Scanner (qr-scanner.js)
+ *
+ * Layered Architecture Mapping (Fig. 1):
+ * - Receives R1: QR tag scan (webcam camera stream, uploaded QR image, or simulated pack QR tag scan)
+ * - Emits   R2: Decoded batch ID to L2 Application Logic Controller (app.js)
  */
 
 class AgriQRScanner {
@@ -14,6 +17,34 @@ class AgriQRScanner {
     this.audioContext = null;
   }
 
+  /**
+   * R2: Extracts clean Batch ID from raw QR tag payloads
+   * Supports verification URLs (?batch=AGRI-...), JSON payloads, or plain Batch IDs.
+   */
+  decodeBatchId(rawCode) {
+    if (!rawCode || typeof rawCode !== "string") return "";
+    const trimmed = rawCode.trim();
+
+    if (trimmed.includes("batch=")) {
+      const match = trimmed.match(/batch=([A-Z0-9-]+)/i);
+      if (match && match[1]) {
+        return match[1].toUpperCase();
+      }
+    }
+
+    if (trimmed.startsWith("{") && trimmed.endsWith("}")) {
+      try {
+        const obj = JSON.parse(trimmed);
+        const candidate = obj.batchId || obj.id || obj.qrPayload;
+        if (candidate) return String(candidate).trim().toUpperCase();
+      } catch (e) {
+        // Fall through to raw string
+      }
+    }
+
+    return trimmed.toUpperCase();
+  }
+
   // Audio synthesizer for crystal-clear tactile confirmation
   playScanBeep() {
     try {
@@ -22,21 +53,20 @@ class AgriQRScanner {
       if (!this.audioContext) {
         this.audioContext = new AudioContext();
       }
-      if (this.audioContext.state === 'suspended') {
+      if (this.audioContext.state === "suspended") {
         this.audioContext.resume();
       }
       const now = this.audioContext.currentTime;
       const osc = this.audioContext.createOscillator();
       const gain = this.audioContext.createGain();
-      
+
       osc.type = "sine";
-      // Ascending crisp dual-tone chime
-      osc.frequency.setValueAtTime(880, now); // A5
-      osc.frequency.exponentialRampToValueAtTime(1480, now + 0.08); // F#6
-      
+      osc.frequency.setValueAtTime(880, now);
+      osc.frequency.exponentialRampToValueAtTime(1480, now + 0.08);
+
       gain.gain.setValueAtTime(0.18, now);
       gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
-      
+
       osc.connect(gain);
       gain.connect(this.audioContext.destination);
       osc.start(now);
@@ -54,11 +84,11 @@ class AgriQRScanner {
       if (!this.audioContext) {
         this.audioContext = new AudioContext();
       }
-      if (this.audioContext.state === 'suspended') {
+      if (this.audioContext.state === "suspended") {
         this.audioContext.resume();
       }
       const now = this.audioContext.currentTime;
-      const notes = [523.25, 659.25, 783.99]; // C5, E5, G5 major triad
+      const notes = [523.25, 659.25, 783.99];
       notes.forEach((freq, idx) => {
         const osc = this.audioContext.createOscillator();
         const gain = this.audioContext.createGain();
@@ -76,11 +106,11 @@ class AgriQRScanner {
     }
   }
 
-  // Start webcam video scanner
+  // R1: Start webcam video scanner
   async startCamera(videoElement, canvasElement) {
     this.videoElement = videoElement;
     this.canvasElement = canvasElement;
-    
+
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       throw new Error("Camera API not supported in this browser. Please use the simulated scanner or upload a QR image.");
     }
@@ -111,7 +141,7 @@ class AgriQRScanner {
       canvas.width = this.videoElement.videoWidth;
       canvas.height = this.videoElement.videoHeight;
       ctx.drawImage(this.videoElement, 0, 0, canvas.width, canvas.height);
-      
+
       const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
       if (window.jsQR) {
         const code = window.jsQR(imageData.data, imageData.width, imageData.height, {
@@ -119,11 +149,11 @@ class AgriQRScanner {
         });
 
         if (code && code.data) {
-          const rawData = code.data.trim();
+          const decodedBatchId = this.decodeBatchId(code.data);
           this.playScanBeep();
           this.stopCamera();
           if (this.onScanSuccess) {
-            this.onScanSuccess(rawData);
+            this.onScanSuccess(decodedBatchId, code.data.trim());
           }
           return;
         }
@@ -141,7 +171,7 @@ class AgriQRScanner {
       this.animationFrameId = null;
     }
     if (this.stream) {
-      this.stream.getTracks().forEach(track => track.stop());
+      this.stream.getTracks().forEach((track) => track.stop());
       this.stream = null;
     }
     if (this.videoElement) {
@@ -149,7 +179,7 @@ class AgriQRScanner {
     }
   }
 
-  // Decode QR code from an image file (PNG, JPG, WebP)
+  // R1 -> R2: Decode QR code from an uploaded image file (PNG, JPG, WebP)
   decodeImageFile(file) {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
@@ -162,12 +192,12 @@ class AgriQRScanner {
           canvas.height = img.height;
           ctx.drawImage(img, 0, 0);
           const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-          
+
           if (window.jsQR) {
             const code = window.jsQR(imageData.data, imageData.width, imageData.height);
             if (code && code.data) {
               this.playScanBeep();
-              resolve(code.data.trim());
+              resolve(this.decodeBatchId(code.data));
               return;
             }
           }
@@ -181,13 +211,18 @@ class AgriQRScanner {
     });
   }
 
-  // Simulate an authentic optical scan of any batch with laser sweep animation
-  simulateScan(batchId, onComplete) {
+  // R1 -> R2: Simulate an optical scan of a pack QR tag
+  simulateScan(batchIdOrPayload, onComplete) {
+    const decodedBatchId = this.decodeBatchId(batchIdOrPayload);
     this.playScanBeep();
     if (onComplete) {
       setTimeout(() => {
-        onComplete(batchId);
-      }, 400);
+        onComplete(decodedBatchId);
+      }, 280);
+    } else if (this.onScanSuccess) {
+      setTimeout(() => {
+        this.onScanSuccess(decodedBatchId, batchIdOrPayload);
+      }, 280);
     }
   }
 }

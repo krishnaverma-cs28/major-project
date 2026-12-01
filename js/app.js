@@ -1,24 +1,49 @@
 /**
- * AgriTrace 360 - Main Application Controller
- * Handles UI interactions, QR scanner, multi-stage chain rendering, telemetry graphs, and blockchain audit.
+ * AgriTrace 360 - L2 Application Logic: Controller (app.js)
+ *
+ * Layered Architecture Mapping (Fig. 1):
+ * - Responsibilities:
+ *     1. Validate          : Validates W2 batch data & stage transition payloads before W3
+ *     2. Stage transitions : Advances batches sequentially across supply chain stages via W3
+ *     3. Cold-chain alerts : Detects thermal threshold breaches across telemetry & stage logs
+ *     4. Trace routing     : Routes R2 decoded batch IDs via R4 integrity check to R3 views
+ * - Interfaces:
+ *     W2 (from Mint wizard) -> W3 (to ledger.js)
+ *     R2 (from qr-scanner.js) -> R4 (with ledger.js) -> R3 (to Trace view & Explorer)
  */
 
-document.addEventListener("DOMContentLoaded", () => {
+document.addEventListener("DOMContentLoaded", async () => {
+  const DEFAULT_TEMP_MIN = 2.0;
+  const DEFAULT_TEMP_MAX = 8.0;
+
+  const STAGE_BLUEPRINTS = [
+    { stageIndex: 1, title: "Farm Cultivation & Harvest", icon: "sprout", defaultBadge: "Harvest Verified" },
+    { stageIndex: 2, title: "Packhouse QA & Ozonated Washing", icon: "check-circle", defaultBadge: "QA Pass 100%" },
+    { stageIndex: 3, title: "Smart Cold Storage & IoT Hub", icon: "thermometer", defaultBadge: "Temp Maintained" },
+    { stageIndex: 4, title: "Refrigerated Freight & Transit", icon: "truck", defaultBadge: "Reefer Verified" },
+    { stageIndex: 5, title: "Retail Freshness Shelf (Store)", icon: "store", defaultBadge: "Available on Shelf" }
+  ];
+
   // Application State
   const state = {
     currentBatchId: "AGRI-2026-MNG-9842",
     soundEnabled: true,
     activeView: "view-trace",
     scanner: null,
-    qrCodeGenerators: {}
+    currentDirectoryCategory: "ALL"
   };
 
-  // Initialize QR Scanner
+  // Bootstrap L4 Ledger Store with initial seed batches if empty
+  if (window.seedInitialLedgerIfEmpty) {
+    await window.seedInitialLedgerIfEmpty();
+  }
+
+  // Initialize L1 QR Scanner -> emits R2 Decoded batch ID into Controller trace routing
   state.scanner = new AgriQRScanner({
     videoElement: document.getElementById("scanner-video"),
-    onScanSuccess: (decodedText) => {
-      handleScannedData(decodedText);
+    onScanSuccess: (decodedBatchId) => {
       closeScannerModal();
+      routeTrace(decodedBatchId, { source: "qr-scanner" });
     }
   });
 
@@ -26,7 +51,6 @@ document.addEventListener("DOMContentLoaded", () => {
   const tabButtons = document.querySelectorAll(".nav-tab-btn");
   const viewSections = document.querySelectorAll(".view-section");
   const sampleBatchesContainer = document.getElementById("sample-batches-container");
-  const directoryBatchesGrid = document.getElementById("directory-batches-grid");
   const advanceBatchList = document.getElementById("advance-batch-list");
   const chainStagesContainer = document.getElementById("chain-stages-container");
   const telemetryChartContainer = document.getElementById("telemetry-chart-container");
@@ -39,6 +63,44 @@ document.addEventListener("DOMContentLoaded", () => {
   const btnUploadQrImage = document.getElementById("btn-upload-qr-image");
   const qrFileInput = document.getElementById("qr-file-input");
   const btnSoundToggle = document.getElementById("btn-sound-toggle");
+  const btnThemeToggle = document.getElementById("btn-theme-toggle");
+
+  /* ==========================================================================
+     Theme Management (Light / Dark Mode)
+     ========================================================================== */
+  const THEME_STORAGE_KEY = "agritrace_theme_v1";
+
+  function applyTheme(theme) {
+    const isDark = theme === "dark";
+    if (isDark) {
+      document.documentElement.setAttribute("data-theme", "dark");
+    } else {
+      document.documentElement.removeAttribute("data-theme");
+    }
+    const moonIcon = document.getElementById("theme-icon-moon");
+    const sunIcon = document.getElementById("theme-icon-sun");
+    if (moonIcon) moonIcon.style.display = isDark ? "none" : "block";
+    if (sunIcon) sunIcon.style.display = isDark ? "block" : "none";
+  }
+
+  try {
+    const savedTheme = localStorage.getItem(THEME_STORAGE_KEY) || "light";
+    applyTheme(savedTheme);
+  } catch (e) {
+    applyTheme("light");
+  }
+
+  if (btnThemeToggle) {
+    btnThemeToggle.addEventListener("click", () => {
+      const currentDark = document.documentElement.getAttribute("data-theme") === "dark";
+      const nextTheme = currentDark ? "light" : "dark";
+      applyTheme(nextTheme);
+      try {
+        localStorage.setItem(THEME_STORAGE_KEY, nextTheme);
+      } catch (e) {}
+      showToast(nextTheme === "dark" ? "Dark mode enabled" : "Light mode enabled");
+    });
+  }
 
   // Modals
   const modalCameraScanner = document.getElementById("modal-camera-scanner");
@@ -61,25 +123,459 @@ document.addEventListener("DOMContentLoaded", () => {
   const btnLedgerReverify = document.getElementById("btn-ledger-reverify");
   const btnCopyBatchId = document.getElementById("btn-copy-batch-id");
 
-  // Create Batch Form
+  // Mint Wizard Form
   const createBatchForm = document.getElementById("create-batch-form");
   const directorySearchInput = document.getElementById("directory-search-input");
 
   /* ==========================================================================
-     Tab Navigation Management
+     1. CONTROLLER: VALIDATE (W2 Validated batch data)
+     ========================================================================== */
+  function sanitizeText(val) {
+    return String(val || "").replace(/[<>]/g, "").trim();
+  }
+
+  function validateMintInput(raw) {
+    const errors = [];
+    const farm = sanitizeText(raw.farm);
+    const farmLoc = sanitizeText(raw.farmLoc);
+    const harvestDate = sanitizeText(raw.harvestDate) || new Date(Date.now() - 3 * 86400000).toISOString().split("T")[0];
+
+    if (farm.length < 2) {
+      errors.push("Farm Name is required (minimum 2 characters).");
+    }
+    if (farmLoc.length < 2) {
+      errors.push("Farm Location is required (minimum 2 characters).");
+    }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(harvestDate) || Number.isNaN(Date.parse(harvestDate))) {
+      errors.push("Harvest Date must be a valid YYYY-MM-DD date.");
+    }
+
+    const tempMin = raw.tempMin !== "" && raw.tempMin !== undefined ? Number(raw.tempMin) : DEFAULT_TEMP_MIN;
+    const tempMax = raw.tempMax !== "" && raw.tempMax !== undefined ? Number(raw.tempMax) : DEFAULT_TEMP_MAX;
+    const coldTemp = raw.coldTemp !== "" && raw.coldTemp !== undefined ? Number(raw.coldTemp) : 4.2;
+
+    if (!Number.isFinite(tempMin) || !Number.isFinite(tempMax) || tempMin >= tempMax || tempMin < -25 || tempMax > 45) {
+      errors.push("Cold-chain safe range must have Min Temp < Max Temp within -25°C to 45°C.");
+    }
+    if (!Number.isFinite(coldTemp) || coldTemp < -30 || coldTemp > 55) {
+      errors.push("Recorded Cold-Chain Temperature must be a valid number between -30°C and 55°C.");
+    }
+
+    const mintMode = raw.mintMode === "stage1" ? "stage1" : "complete";
+
+    return {
+      valid: errors.length === 0,
+      errors,
+      data: {
+        farm,
+        farmLoc,
+        farmer: sanitizeText(raw.farmer) || "Local Indian Farmer",
+        harvestDate,
+        name: sanitizeText(raw.name) || `${farm} Fresh Harvest`,
+        variety: sanitizeText(raw.variety) || "Desi Farm Select",
+        category: sanitizeText(raw.category) || "Fruits",
+        image: sanitizeText(raw.image) || "assets/images/mango.jpg",
+        storeName: sanitizeText(raw.storeName) || "Blinkit Fresh Hub / Reliance Fresh",
+        storeLoc: sanitizeText(raw.storeLoc) || "Bandra West, Mumbai 400050",
+        tempMin,
+        tempMax,
+        coldTemp,
+        mintMode
+      }
+    };
+  }
+
+  function validateStageTransitionInput(batch, rawTransition) {
+    const errors = [];
+    if (!batch) {
+      errors.push("Target batch not found.");
+      return { valid: false, errors };
+    }
+    const nextStageIndex = (batch.stages?.length || 0) + 1;
+    if (nextStageIndex > 5) {
+      errors.push("Batch has already completed all 5 supply chain stages.");
+    }
+
+    const facility = sanitizeText(rawTransition.facility);
+    const location = sanitizeText(rawTransition.location);
+    const notes = sanitizeText(rawTransition.notes);
+    const tempRaw = rawTransition.temperatureC;
+    const temperatureC = tempRaw !== "" && tempRaw !== undefined && tempRaw !== null ? Number(tempRaw) : null;
+
+    if (facility.length < 2) {
+      errors.push("Facility name is required for stage transition.");
+    }
+    if (location.length < 2) {
+      errors.push("Facility location is required for stage transition.");
+    }
+    if (temperatureC !== null && (!Number.isFinite(temperatureC) || temperatureC < -30 || temperatureC > 55)) {
+      errors.push("Stage temperature must be a valid number between -30°C and 55°C.");
+    }
+
+    return {
+      valid: errors.length === 0,
+      errors,
+      data: {
+        nextStageIndex,
+        facility,
+        location,
+        temperatureC,
+        notes
+      }
+    };
+  }
+
+  /* ==========================================================================
+     2. CONTROLLER: COLD-CHAIN ALERTS
+     ========================================================================== */
+  function evaluateColdChain(batch) {
+    const threshold = batch?.temperatureThreshold || { min: DEFAULT_TEMP_MIN, max: DEFAULT_TEMP_MAX, unit: "°C" };
+    const unit = threshold.unit || "°C";
+    const alerts = [];
+    const readings = [];
+
+    if (Array.isArray(batch?.telemetryHistory)) {
+      batch.telemetryHistory.forEach((pt) => {
+        if (typeof pt.temp === "number" && Number.isFinite(pt.temp)) {
+          readings.push(pt.temp);
+          if (pt.temp > threshold.max) {
+            alerts.push({
+              point: pt.time,
+              temp: pt.temp,
+              type: "HIGH",
+              delta: +(pt.temp - threshold.max).toFixed(1),
+              message: `${pt.time}: ${pt.temp}${unit} exceeded max ${threshold.max}${unit} (+${(pt.temp - threshold.max).toFixed(1)}${unit})`
+            });
+          } else if (pt.temp < threshold.min) {
+            alerts.push({
+              point: pt.time,
+              temp: pt.temp,
+              type: "LOW",
+              delta: +(threshold.min - pt.temp).toFixed(1),
+              message: `${pt.time}: ${pt.temp}${unit} dropped below min ${threshold.min}${unit} (-${(threshold.min - pt.temp).toFixed(1)}${unit})`
+            });
+          }
+        }
+      });
+    }
+
+    if (Array.isArray(batch?.stages)) {
+      batch.stages.forEach((s) => {
+        if (typeof s.temperatureC === "number" && Number.isFinite(s.temperatureC)) {
+          const alreadyLogged = alerts.some((a) => Math.abs(a.temp - s.temperatureC) < 0.01);
+          readings.push(s.temperatureC);
+          if (!alreadyLogged) {
+            if (s.temperatureC > threshold.max) {
+              alerts.push({
+                point: `Stage ${s.stageIndex} (${s.title})`,
+                temp: s.temperatureC,
+                type: "HIGH",
+                delta: +(s.temperatureC - threshold.max).toFixed(1),
+                message: `Stage ${s.stageIndex}: ${s.temperatureC}${unit} exceeded max ${threshold.max}${unit}`
+              });
+            } else if (s.temperatureC < threshold.min) {
+              alerts.push({
+                point: `Stage ${s.stageIndex} (${s.title})`,
+                temp: s.temperatureC,
+                type: "LOW",
+                delta: +(threshold.min - s.temperatureC).toFixed(1),
+                message: `Stage ${s.stageIndex}: ${s.temperatureC}${unit} below min ${threshold.min}${unit}`
+              });
+            }
+          }
+        }
+      });
+    }
+
+    return {
+      hasAlert: alerts.length > 0,
+      severity: alerts.length > 0 ? "breach" : "ok",
+      alerts,
+      safeRange: `${threshold.min}${unit} – ${threshold.max}${unit}`,
+      minObserved: readings.length ? Math.min(...readings) : null,
+      maxObserved: readings.length ? Math.max(...readings) : null
+    };
+  }
+
+  /* ==========================================================================
+     3. CONTROLLER: STAGE TRANSITIONS (W3 Append Request to L3 -> L4)
+     ========================================================================== */
+  function buildStageRecord(stageIndex, v, dates) {
+    const bp = STAGE_BLUEPRINTS[stageIndex - 1];
+    if (stageIndex === 1) {
+      return {
+        id: "stage-1",
+        stageIndex: 1,
+        title: bp.title,
+        facility: v.farm,
+        location: v.farmLoc,
+        date: v.harvestDate,
+        time: "06:30 IST",
+        operator: v.farmer,
+        status: "completed",
+        badge: bp.defaultBadge,
+        icon: bp.icon,
+        temperatureC: +(Math.min(v.tempMax, Math.max(v.tempMin, v.coldTemp + 1.2))).toFixed(1),
+        humidityPct: 88,
+        metrics: [
+          { label: "Origin Soil", value: "6.5 Loam Soil", sub: "Tested Indian Loam" },
+          { label: "Quality Grade", value: "Grade A+ Certified", sub: "Origin Confirmed" }
+        ],
+        notes: `Harvested at ${v.farm}, ${v.farmLoc}.`,
+        certificates: ["NPOP India Organic", "IndiaGAP"]
+      };
+    }
+    if (stageIndex === 2) {
+      return {
+        id: "stage-2",
+        stageIndex: 2,
+        title: bp.title,
+        facility: `${v.farm} Packhouse & Grading`,
+        location: v.farmLoc,
+        date: dates.packhouseD,
+        time: "11:15 IST",
+        operator: "FSSAI QA Inspector",
+        status: "completed",
+        badge: bp.defaultBadge,
+        icon: bp.icon,
+        temperatureC: +(Math.min(v.tempMax, Math.max(v.tempMin, v.coldTemp + 0.5))).toFixed(1),
+        humidityPct: 89,
+        metrics: [
+          { label: "Sanitization", value: "Clean Water Wash", sub: "Residue Free" },
+          { label: "Pesticide Check", value: "0.00 ppm Pass", sub: "FSSAI Clean" }
+        ],
+        notes: "Washed, sorted, and sealed in food-grade crates with QR batch label.",
+        certificates: ["FSSAI Certified", "APEDA Packhouse"]
+      };
+    }
+    if (stageIndex === 3) {
+      const breached = v.coldTemp > v.tempMax || v.coldTemp < v.tempMin;
+      return {
+        id: "stage-3",
+        stageIndex: 3,
+        title: bp.title,
+        facility: "APMC Regional Cold Hub #04",
+        location: `${v.farmLoc} Cold Terminal`,
+        date: dates.coldHubD,
+        time: "18:45 IST",
+        operator: "Cold Hub IoT Node",
+        status: "completed",
+        badge: breached ? "Thermal Alert Logged" : bp.defaultBadge,
+        icon: bp.icon,
+        temperatureC: v.coldTemp,
+        humidityPct: 90,
+        metrics: [
+          { label: "Chamber Temp", value: `${v.coldTemp}°C`, sub: breached ? `Outside ${v.tempMin}–${v.tempMax}°C` : "Controlled climate" },
+          { label: "Relative Humidity", value: "90% RH", sub: "Moisture lock" }
+        ],
+        notes: breached
+          ? `Cold-chain excursion (${v.coldTemp}°C vs ${v.tempMin}–${v.tempMax}°C) flagged by IoT gateway at APMC Regional Cold Hub #04.`
+          : "Stored in temperature-controlled chamber. Zero thermal breaches detected.",
+        certificates: ["NCCD Cold-Chain Compliant"]
+      };
+    }
+    if (stageIndex === 4) {
+      return {
+        id: "stage-4",
+        stageIndex: 4,
+        title: bp.title,
+        facility: "Bharat Cold-Fleet Express",
+        location: `Highway Corridor: ${v.farmLoc} to City`,
+        date: dates.transitD,
+        time: "07:20 IST",
+        operator: "Reefer Fleet Lead",
+        status: "completed",
+        badge: bp.defaultBadge,
+        icon: bp.icon,
+        temperatureC: v.coldTemp,
+        humidityPct: 89,
+        metrics: [
+          { label: "Transit Temp", value: `${v.coldTemp}°C`, sub: "Reefer active" },
+          { label: "Tamper Seal", value: "SEAL-INTACT", sub: "Cryptographic lock" }
+        ],
+        notes: "Refrigerated express delivery via Bharat Cold-Fleet with tamper seal verified intact.",
+        certificates: ["GPS Reefer Verified"]
+      };
+    }
+    return {
+      id: "stage-5",
+      stageIndex: 5,
+      title: bp.title,
+      facility: v.storeName,
+      location: v.storeLoc,
+      date: dates.storeD,
+      time: "09:30 IST",
+      operator: "Store Produce Manager",
+      status: "completed",
+      badge: bp.defaultBadge,
+      icon: bp.icon,
+      temperatureC: +(Math.min(v.tempMax, Math.max(v.tempMin, v.coldTemp + 0.3))).toFixed(1),
+      humidityPct: 88,
+      metrics: [
+        { label: "Display Bay", value: "Fresh Chill Rack", sub: "Store / Dark Store" },
+        { label: "Consumer QR", value: "Active on Pack", sub: "Scan to verify" }
+      ],
+      notes: `Available at ${v.storeName} (${v.storeLoc}) for quick delivery and in-store purchase.`,
+      certificates: ["FSSAI Retail Approved"]
+    };
+  }
+
+  async function advanceBatchStage(batchId, rawTransition) {
+    const batch = LedgerEngine.getBatchById(batchId);
+    const validation = validateStageTransitionInput(batch, rawTransition);
+    if (!validation.valid) {
+      showToast(validation.errors[0], "alert");
+      return null;
+    }
+
+    const { nextStageIndex, facility, location, temperatureC, notes } = validation.data;
+    const bp = STAGE_BLUEPRINTS[nextStageIndex - 1];
+    const threshold = batch.temperatureThreshold || { min: DEFAULT_TEMP_MIN, max: DEFAULT_TEMP_MAX, unit: "°C" };
+    const measuredTemp = temperatureC !== null ? temperatureC : +(((threshold.min + threshold.max) / 2).toFixed(1));
+    const isBreach = measuredTemp > threshold.max || measuredTemp < threshold.min;
+    const today = new Date().toISOString().split("T")[0];
+    const timeStr = new Date().toTimeString().slice(0, 5) + " UTC";
+
+    const stagePayload = {
+      id: `stage-${nextStageIndex}`,
+      stageIndex: nextStageIndex,
+      title: bp.title,
+      facility,
+      location,
+      date: today,
+      time: timeStr,
+      operator: "Verified Supply Chain Operator",
+      status: nextStageIndex === 5 ? "completed" : "active",
+      badge: isBreach ? "Thermal Alert Logged" : bp.defaultBadge,
+      icon: bp.icon,
+      temperatureC: measuredTemp,
+      humidityPct: 89,
+      metrics: [
+        {
+          label: "Recorded Temp",
+          value: `${measuredTemp}°C`,
+          sub: isBreach ? `Breach (${threshold.min}–${threshold.max}°C)` : `Safe (${threshold.min}–${threshold.max}°C)`
+        },
+        {
+          label: "Stage Transition",
+          value: `Stage ${nextStageIndex} of 5`,
+          sub: "Parent-hash linked"
+        }
+      ],
+      notes:
+        notes ||
+        (isBreach
+          ? `Stage ${nextStageIndex} recorded thermal excursion (${measuredTemp}°C) outside ${threshold.min}–${threshold.max}°C.`
+          : `Stage ${nextStageIndex} (${bp.title}) verified at ${facility} and appended to L4 ledger.`),
+      certificates: ["L4 Append-Only Verified"]
+    };
+
+    // W3: Append request -> L3 hashes & parent-links -> L4 append
+    const appendedBlock = await LedgerEngine.appendStageBlock(batch.id, stagePayload);
+
+    // Update non-block telemetry & status profile
+    const updatedTelemetry = (batch.telemetryHistory || []).concat({
+      time: bp.title.split(" ")[0] + " S" + nextStageIndex,
+      temp: measuredTemp,
+      humidity: 89
+    });
+    const isComplete = nextStageIndex >= 5;
+    LedgerEngine.updateBatchProfile(batch.id, {
+      stageCount: nextStageIndex,
+      status: isComplete ? "retail" : "transit",
+      statusLabel: isComplete ? "Available on Shelf" : `In Transit (Stage ${nextStageIndex}/5)`,
+      telemetryHistory: updatedTelemetry
+    });
+
+    playBlockSound();
+    updateHeaderLedgerPill();
+    renderAdvanceBatchList();
+    renderSampleBatches();
+
+    if (isBreach) {
+      showToast(`Block #${appendedBlock.index} appended — Cold-Chain Alert: ${measuredTemp}°C exceeds safe range!`, "alert");
+    } else {
+      showToast(`Stage ${nextStageIndex}/5 transitioned & sealed as Block #${appendedBlock.index}!`);
+    }
+
+    await routeTrace(batch.id, { view: "view-trace", scroll: true });
+    return appendedBlock;
+  }
+
+  /* ==========================================================================
+     4. CONTROLLER: TRACE ROUTING (R2 -> R4 -> R3)
+     ========================================================================== */
+  async function routeTrace(rawBatchId, options = {}) {
+    const cleanId = state.scanner ? state.scanner.decodeBatchId(rawBatchId) : String(rawBatchId || "").trim();
+    if (!cleanId) return;
+
+    const found = LedgerEngine.getBatchById(cleanId);
+    if (!found) {
+      showToast(`Batch "${cleanId}" not found in L4 ledger.`, "alert");
+      return;
+    }
+
+    state.currentBatchId = found.id;
+
+    // R4: Chain integrity check (Recompute and compare in L3)
+    const integrity = await LedgerEngine.verifyBatchChain(found);
+    // Cold-chain alert evaluation in L2
+    const coldChain = evaluateColdChain(found);
+
+    // R3: Deliver trace results to L1 views
+    const resultsContainer = document.getElementById("trace-results-container");
+    if (resultsContainer) {
+      resultsContainer.style.display = "block";
+      if (options.scroll !== false) {
+        setTimeout(() => {
+          resultsContainer.scrollIntoView({ behavior: "smooth", block: "start" });
+        }, 80);
+      }
+    }
+
+    renderIntegrityBanner(integrity);
+    renderColdChainAlertBanner(coldChain);
+    renderProduceHero(found, integrity);
+    renderStepper(found);
+    renderChainTimeline(found);
+    renderTelemetryChart(found, coldChain);
+    renderRouteMap(found);
+    renderFarmerStory(found);
+    renderPrintableLabel(found);
+    renderSampleBatches();
+    updateHeaderLedgerPill();
+
+    if (options.view) {
+      switchView(options.view);
+    } else if (state.activeView !== "view-trace") {
+      switchView("view-trace");
+    }
+
+    if (options.source === "qr-scanner") {
+      showToast(
+        integrity.valid
+          ? `Verified ${found.name} (${found.id}) — ${integrity.blockCount} blocks intact`
+          : `Integrity warning on ${found.id}: ${integrity.reason}`,
+        integrity.valid ? "success" : "alert"
+      );
+    }
+  }
+
+  /* ==========================================================================
+     Tab Navigation Management (L1 View Switching & Explorer R3 Refresh)
      ========================================================================== */
   function switchView(viewId) {
     state.activeView = viewId;
-    tabButtons.forEach(btn => {
+    tabButtons.forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.view === viewId);
     });
-    viewSections.forEach(section => {
+    viewSections.forEach((section) => {
       section.classList.toggle("active", section.id === viewId);
     });
     window.scrollTo({ top: 0, behavior: "smooth" });
 
     if (viewId === "view-directory") {
-      renderDirectoryBatches();
+      renderDirectoryBatches(directorySearchInput ? directorySearchInput.value : "");
     } else if (viewId === "view-register") {
       renderAdvanceBatchList();
     } else if (viewId === "view-ledger") {
@@ -87,14 +583,21 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   }
 
-  tabButtons.forEach(btn => {
+  tabButtons.forEach((btn) => {
     btn.addEventListener("click", () => {
       switchView(btn.dataset.view);
     });
   });
 
+  async function updateHeaderLedgerPill() {
+    const syncText = document.getElementById("ledger-sync-text");
+    if (!syncText) return;
+    const blocks = LedgerEngine.getAllBlocks();
+    syncText.textContent = `L4 Ledger Synced • ${blocks.length} Blocks`;
+  }
+
   /* ==========================================================================
-     Audio Toggle
+     Audio & Toast Notifications
      ========================================================================== */
   btnSoundToggle.addEventListener("click", () => {
     state.soundEnabled = !state.soundEnabled;
@@ -102,28 +605,23 @@ document.addEventListener("DOMContentLoaded", () => {
     showToast(state.soundEnabled ? "Audio chime feedback enabled" : "Audio muted");
   });
 
-  function playChime() {
-    if (state.soundEnabled && state.scanner) {
-      state.scanner.playScanBeep();
-    }
-  }
-
   function playBlockSound() {
     if (state.soundEnabled && state.scanner) {
       state.scanner.playBlockConfirmationSound();
     }
   }
 
-  /* ==========================================================================
-     Toast Notifications
-     ========================================================================== */
-  function showToast(message) {
+  function showToast(message, tone = "success") {
     const container = document.getElementById("toast-container");
     if (!container) return;
     const toast = document.createElement("div");
     toast.className = "toast";
+    const iconColor = tone === "alert" ? "var(--amber-400)" : "var(--emerald-400)";
+    if (tone === "alert") {
+      toast.style.borderColor = "rgba(245, 158, 11, 0.5)";
+    }
     toast.innerHTML = `
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="color: var(--emerald-400);">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="color: ${iconColor}; flex-shrink: 0;">
         <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
         <polyline points="22 4 12 14.01 9 11.01"></polyline>
       </svg>
@@ -135,44 +633,20 @@ document.addEventListener("DOMContentLoaded", () => {
       toast.style.transform = "translateX(100%)";
       toast.style.transition = "all 0.3s ease";
       setTimeout(() => toast.remove(), 300);
-    }, 3200);
+    }, 3400);
   }
+  window.showToast = showToast;
 
   /* ==========================================================================
-     QR Scanning & Decoding Logic
+     R1 / R2 QR Scanner & Manual Search Bindings
      ========================================================================== */
-  function handleScannedData(rawCode) {
-    let cleanId = rawCode.trim();
-    if (cleanId.includes("batch=")) {
-      const match = cleanId.match(/batch=([A-Z0-9-]+)/i);
-      if (match) cleanId = match[1];
-    } else if (cleanId.startsWith("{") && cleanId.endsWith("}")) {
-      try {
-        const obj = JSON.parse(cleanId);
-        if (obj.batchId || obj.id) cleanId = obj.batchId || obj.id;
-      } catch (e) {}
-    }
-
-    const found = getBatchById(cleanId);
-    if (found) {
-      selectBatch(found.id);
-      showToast(`Batch verified: ${found.name} (${found.id})`);
-      switchView("view-trace");
-    } else {
-      showToast(`Batch "${cleanId}" not found in ledger. Showing nearest record.`);
-      const all = loadBatches();
-      if (all.length > 0) selectBatch(all[0].id);
-    }
-  }
-
-  // Camera Scanner Modal Controls
   btnOpenCameraScanner.addEventListener("click", async () => {
     modalCameraScanner.classList.add("open");
     try {
       const video = document.getElementById("scanner-video");
       await state.scanner.startCamera(video);
     } catch (err) {
-      showToast(err.message || "Could not access webcam camera.");
+      showToast(err.message || "Could not access webcam camera.", "alert");
     }
   });
 
@@ -184,7 +658,6 @@ document.addEventListener("DOMContentLoaded", () => {
   btnCloseScannerModal.addEventListener("click", closeScannerModal);
   btnModalStopCamera.addEventListener("click", closeScannerModal);
 
-  // Upload QR Image File
   btnUploadQrImage.addEventListener("click", () => {
     qrFileInput.click();
   });
@@ -194,22 +667,21 @@ document.addEventListener("DOMContentLoaded", () => {
     if (!file) return;
     try {
       showToast("Decoding uploaded QR code image...");
-      const decoded = await state.scanner.decodeImageFile(file);
-      handleScannedData(decoded);
+      const decodedBatchId = await state.scanner.decodeImageFile(file);
+      await routeTrace(decodedBatchId, { source: "qr-scanner" });
     } catch (err) {
-      showToast(err.message);
+      showToast(err.message, "alert");
     }
     qrFileInput.value = "";
   });
 
-  // Search input submission
   btnSubmitSearch.addEventListener("click", () => {
     const val = searchInput.value.trim();
     if (!val) {
-      showToast("Please enter a Batch ID (e.g. AGRI-2026-MNG-9842) or scan with camera");
+      showToast("Please enter a Batch ID (e.g. AGRI-2026-MNG-9842) or scan a QR tag", "alert");
       return;
     }
-    handleScannedData(val);
+    routeTrace(val, { source: "search" });
   });
 
   searchInput.addEventListener("keypress", (e) => {
@@ -219,33 +691,33 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   /* ==========================================================================
-     Sample Batches Bar (Instant 1-Click Scan)
+     Quick-Scan Pack QR Strip (R1 Simulated Pack Scan)
      ========================================================================== */
   function renderSampleBatches() {
     if (!sampleBatchesContainer) return;
-    const batches = loadBatches();
+    const batches = LedgerEngine.getAllBatches();
     sampleBatchesContainer.innerHTML = "";
 
-    batches.slice(0, 4).forEach(batch => {
+    batches.slice(0, 4).forEach((batch) => {
+      const cold = evaluateColdChain(batch);
       const card = document.createElement("div");
       card.className = `sample-batch-card ${batch.id === state.currentBatchId ? "active-selected" : ""}`;
       card.innerHTML = `
         <img class="sample-batch-thumb" src="${batch.image}" alt="${batch.name}">
         <div class="sample-batch-info">
           <h4>${batch.name}</h4>
-          <p>${batch.farmer.farm}</p>
+          <p>${batch.id} ${cold.hasAlert ? '• <span style="color: var(--amber-400);">Cold-Chain Alert</span>' : ""}</p>
         </div>
         <div class="sample-batch-scan-tag">
           <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
             <polyline points="20 6 9 17 4 12"></polyline>
           </svg>
-          Scan
+          Scan QR
         </div>
       `;
       card.addEventListener("click", () => {
-        state.scanner.simulateScan(batch.id, () => {
-          selectBatch(batch.id);
-          showToast(`QR Code scanned: ${batch.name}`);
+        state.scanner.simulateScan(batch.id, (decodedId) => {
+          routeTrace(decodedId, { source: "qr-scanner" });
         });
       });
       sampleBatchesContainer.appendChild(card);
@@ -253,35 +725,80 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   /* ==========================================================================
-     Batch Selection & Whole Supply Chain Rendering
+     R3 Rendering: Integrity Banner, Cold-Chain Alert Banner, Hero, Stepper, Timeline
      ========================================================================== */
-  function selectBatch(batchId, scroll = true) {
-    const batch = getBatchById(batchId);
-    if (!batch) return;
-    state.currentBatchId = batch.id;
+  function renderIntegrityBanner(integrity) {
+    const el = document.getElementById("trace-integrity-banner");
+    if (!el) return;
 
-    // Reveal the whole chain results container
-    const resultsContainer = document.getElementById("trace-results-container");
-    if (resultsContainer) {
-      resultsContainer.style.display = "block";
-      if (scroll) {
-        setTimeout(() => {
-          resultsContainer.scrollIntoView({ behavior: "smooth", block: "start" });
-        }, 100);
-      }
+    if (integrity.valid) {
+      el.className = "status-alert-banner banner-ok";
+      el.innerHTML = `
+        <div class="banner-icon">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+            <polyline points="9 12 11 14 15 10"></polyline>
+          </svg>
+        </div>
+        <div class="banner-body">
+          <strong>L3 Chain Verification Passed (Recompute &amp; Compare)</strong>
+          <span>${integrity.verifiedCount}/${integrity.blockCount} blocks verified in L4 append-only store • SHA-256 &amp; parent-hash linkage intact • Merkle: <code class="mono-hash" style="padding: 1px 6px;">${integrity.merkleRoot.slice(0, 14)}...</code></span>
+        </div>
+      `;
+    } else {
+      el.className = "status-alert-banner banner-danger";
+      el.innerHTML = `
+        <div class="banner-icon">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">
+            <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
+            <line x1="12" y1="9" x2="12" y2="13"></line>
+            <line x1="12" y1="17" x2="12.01" y2="17"></line>
+          </svg>
+        </div>
+        <div class="banner-body">
+          <strong>L3 Tamper Detected — Chain Integrity Check Failed</strong>
+          <span>${integrity.reason}</span>
+        </div>
+      `;
     }
-
-    renderProduceHero(batch);
-    renderStepper(batch);
-    renderChainTimeline(batch);
-    renderFarmerStory(batch);
-    renderPrintableLabel(batch);
   }
 
-  /* ==========================================================================
-     Produce Hero Banner
-     ========================================================================== */
-  function renderProduceHero(batch) {
+  function renderColdChainAlertBanner(coldChain) {
+    const el = document.getElementById("cold-chain-alert-banner");
+    if (!el) return;
+
+    if (!coldChain.hasAlert) {
+      el.className = "status-alert-banner banner-info";
+      el.innerHTML = `
+        <div class="banner-icon">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <path d="M14 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26a4.5 4.5 0 1 0 5 0z"></path>
+          </svg>
+        </div>
+        <div class="banner-body">
+          <strong>Cold-Chain Compliant (No Thermal Alerts)</strong>
+          <span>All sensor readings stayed within safe envelope ${coldChain.safeRange}${coldChain.minObserved !== null ? ` (Observed: ${coldChain.minObserved}°C – ${coldChain.maxObserved}°C)` : ""}.</span>
+        </div>
+      `;
+    } else {
+      el.className = "status-alert-banner banner-warn";
+      el.innerHTML = `
+        <div class="banner-icon">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">
+            <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
+            <line x1="12" y1="9" x2="12" y2="13"></line>
+            <line x1="12" y1="17" x2="12.01" y2="17"></line>
+          </svg>
+        </div>
+        <div class="banner-body">
+          <strong>Cold-Chain Alert: ${coldChain.alerts.length} Thermal Excursion(s) Detected</strong>
+          <span>Safe envelope ${coldChain.safeRange} • ${coldChain.alerts.map((a) => a.message).join(" | ")}</span>
+        </div>
+      `;
+    }
+  }
+
+  function renderProduceHero(batch, integrity) {
     document.getElementById("produce-hero-img").src = batch.image;
     document.getElementById("produce-hero-img").alt = batch.name;
     document.getElementById("produce-badge-text").textContent = batch.badge || "Verified Produce";
@@ -292,13 +809,15 @@ document.addEventListener("DOMContentLoaded", () => {
     document.getElementById("produce-stat-farm").textContent = batch.farmer.farm;
     document.getElementById("produce-stat-harvest").textContent = batch.harvestDate;
     document.getElementById("produce-stat-grade").textContent = batch.grade || "Grade A+";
-    document.getElementById("produce-stat-trust").querySelector("span").textContent = `${batch.trustScore}%`;
+
+    const trustEl = document.getElementById("produce-stat-trust");
+    trustEl.querySelector("span").textContent = integrity && !integrity.valid ? "TAMPERED" : `${batch.trustScore}%`;
+    trustEl.style.color = integrity && !integrity.valid ? "#f87171" : "";
 
     const statusPill = document.getElementById("produce-status-pill");
     statusPill.textContent = batch.statusLabel || "In Supply Chain";
-    statusPill.className = `stage-badge ${batch.status === 'retail' ? 'badge-completed' : 'badge-active'}`;
+    statusPill.className = `stage-badge ${batch.status === "retail" ? "badge-completed" : "badge-active"}`;
 
-    // Render Small Scannable QR thumbnail
     const thumbContainer = document.getElementById("produce-qr-thumb-canvas");
     thumbContainer.innerHTML = "";
     if (window.QRCode) {
@@ -313,64 +832,58 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   }
 
-  // Copy Batch ID
   btnCopyBatchId.addEventListener("click", () => {
-    navigator.clipboard.writeText(state.currentBatchId);
+    if (navigator.clipboard) {
+      navigator.clipboard.writeText(state.currentBatchId);
+    }
     showToast("Batch ID copied to clipboard!");
   });
 
-  // Open printable label modal on QR thumbnail click
   document.getElementById("produce-qr-thumbnail-btn").addEventListener("click", () => {
     openPrintableLabelModal();
   });
 
-  /* ==========================================================================
-     Visual Stepper Progress Bar
-     ========================================================================== */
   function renderStepper(batch) {
-    const stages = batch.stages;
-    const completedCount = stages.filter(s => s.status === "completed").length;
-    const activeCount = stages.filter(s => s.status === "active").length;
+    const stages = batch.stages || [];
+    const totalStages = 5;
+    const completedCount = stages.filter((s) => s.status === "completed").length;
+    const activeCount = stages.filter((s) => s.status === "active").length;
 
     const progressFill = document.getElementById("stepper-progress-fill");
     const summaryBadge = document.getElementById("stepper-summary-badge");
 
-    let percent = 0;
-    if (completedCount === stages.length || (completedCount === stages.length - 1 && activeCount === 1)) {
-      percent = 100;
-    } else {
-      percent = Math.max(10, ((completedCount) / (stages.length - 1)) * 100);
-    }
+    const reached = stages.length;
+    const percent = reached >= totalStages ? 100 : Math.max(12, ((reached - 1) / (totalStages - 1)) * 100);
     progressFill.style.width = `${percent}%`;
+    summaryBadge.textContent = `${reached} of ${totalStages} Stages Sealed`;
+    summaryBadge.className = `stage-badge ${reached >= totalStages ? "badge-completed" : "badge-active"}`;
 
-    summaryBadge.textContent = `${completedCount} of ${stages.length} Stages Verified`;
-
-    // Update node states
     const nodes = document.querySelectorAll(".stepper-node");
     nodes.forEach((node, index) => {
       const stage = stages[index];
       node.classList.remove("completed", "active", "pending");
       if (stage) {
-        node.classList.add(stage.status);
+        node.classList.add(stage.status === "active" ? "active" : "completed");
+      } else {
+        node.classList.add("pending");
       }
       node.onclick = () => {
+        if (!stage) return;
         const targetCard = document.getElementById(`stage-card-${stage.id}`);
         if (targetCard) {
           targetCard.scrollIntoView({ behavior: "smooth", block: "center" });
           targetCard.style.outline = "2px solid var(--emerald-400)";
-          setTimeout(() => targetCard.style.outline = "none", 1500);
+          setTimeout(() => (targetCard.style.outline = "none"), 1500);
         }
       };
     });
   }
 
-  /* ==========================================================================
-     The Whole Chain Timeline Cards
-     ========================================================================== */
   function renderChainTimeline(batch) {
     chainStagesContainer.innerHTML = "";
+    const stages = batch.stages || [];
 
-    batch.stages.forEach((stage) => {
+    stages.forEach((stage) => {
       const card = document.createElement("article");
       card.id = `stage-card-${stage.id}`;
       card.className = `stage-card glass-panel ${stage.status}`;
@@ -389,21 +902,22 @@ document.addEventListener("DOMContentLoaded", () => {
       if (stage.metrics && stage.metrics.length > 0) {
         metricsHtml = `
           <div class="stage-metrics-grid">
-            ${stage.metrics.map(m => `
+            ${stage.metrics
+              .map(
+                (m) => `
               <div class="stage-metric-card">
                 <div class="metric-label">${m.label}</div>
                 <div class="metric-val">${m.value}</div>
                 <div class="metric-sub">${m.sub}</div>
               </div>
-            `).join("")}
+            `
+              )
+              .join("")}
           </div>
         `;
       }
 
-      let certsHtml = "";
-      if (stage.certificates && stage.certificates.length > 0) {
-        certsHtml = stage.certificates.map(c => `<span class="cert-tag">${c}</span>`).join(" ");
-      }
+      const certsHtml = (stage.certificates || []).map((c) => `<span class="cert-tag">${c}</span>`).join(" ");
 
       card.innerHTML = `
         <div class="stage-card-header">
@@ -419,7 +933,7 @@ document.addEventListener("DOMContentLoaded", () => {
                   <polyline points="22 4 12 14.01 9 11.01"></polyline>
                 </svg>
               </h4>
-              <p>${stage.facility}</p>
+              <p>${stage.facility} ${stage.blockIndex !== undefined ? `• L4 Block #${stage.blockIndex}` : ""}</p>
             </div>
           </div>
 
@@ -436,13 +950,6 @@ document.addEventListener("DOMContentLoaded", () => {
         </div>
 
         <div class="stage-actor-bar">
-          <div class="actor-name">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
-              <circle cx="12" cy="7" r="4"></circle>
-            </svg>
-            Operator: ${stage.operator}
-          </div>
           <div class="location-pin">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M12 2a8 8 0 0 0-8 8c0 5.25 8 12 8 12s8-6.75 8-12a8 8 0 0 0-8-8z"></path>
@@ -454,15 +961,17 @@ document.addEventListener("DOMContentLoaded", () => {
 
         ${metricsHtml}
 
-        <p style="font-size: 0.88rem; color: #cbd5e1; margin-bottom: 12px; line-height: 1.5;">
-          ${stage.notes || "Process recorded and confirmed under food safety protocols."}
+        <p class="stage-notes-text">
+          ${stage.notes || "Process recorded and verified under FSSAI food safety protocols."}
         </p>
 
         <div class="stage-block-footer">
-          <div class="block-links">
-            <span style="color: var(--text-muted); font-size: 0.76rem; font-weight: 700;">BLOCK HASH:</span>
-            <span class="mono-hash" title="Cryptographic SHA-256 Proof">${stage.blockHash ? stage.blockHash.slice(0, 18) + '...' + stage.blockHash.slice(-8) : 'Pending Block'}</span>
-            <button class="copy-icon-btn" onclick="navigator.clipboard.writeText('${stage.blockHash}'); showToast('Block hash copied!');" title="Copy Full Hash">
+          <div class="block-links" style="flex-wrap: wrap;">
+            <span style="color: var(--text-muted); font-size: 0.74rem; font-weight: 700;">h(block):</span>
+            <span class="mono-hash" title="${stage.blockHash || ""}">${stage.blockHash ? stage.blockHash.slice(0, 16) + "..." + stage.blockHash.slice(-6) : "Pending"}</span>
+            <span style="color: var(--text-muted); font-size: 0.74rem; font-weight: 700; margin-left: 6px;">prev:</span>
+            <span class="mono-hash" style="color: var(--text-secondary); background: var(--bg-subtle); border-color: var(--border-subtle);" title="${stage.prevHash || ""}">${stage.prevHash ? stage.prevHash.slice(0, 12) + "..." : "0x000..."}</span>
+            <button class="copy-icon-btn" onclick="if(navigator.clipboard) navigator.clipboard.writeText('${stage.blockHash}'); showToast('Block hash copied!');" title="Copy Full Hash">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
                 <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
@@ -478,117 +987,146 @@ document.addEventListener("DOMContentLoaded", () => {
 
       chainStagesContainer.appendChild(card);
     });
+
+    // Show awaiting pending stages if batch is still in transit (< 5 stages)
+    for (let sIdx = stages.length + 1; sIdx <= 5; sIdx++) {
+      const bp = STAGE_BLUEPRINTS[sIdx - 1];
+      const pendingCard = document.createElement("article");
+      pendingCard.className = "stage-card glass-panel pending";
+      pendingCard.style.opacity = "0.65";
+      pendingCard.innerHTML = `
+        <div class="stage-card-header">
+          <div class="stage-meta-left">
+            <div class="stage-icon-circle" style="border-style: dashed;">
+              <span style="font-weight: 800; font-size: 1.05rem;">#${sIdx}</span>
+            </div>
+            <div class="stage-titles">
+              <h4>${bp.title}</h4>
+              <p>Awaiting stage transition in Producer Portal</p>
+            </div>
+          </div>
+          <div class="stage-meta-right">
+            <span class="stage-badge badge-pending">Pending Transition</span>
+          </div>
+        </div>
+      `;
+      chainStagesContainer.appendChild(pendingCard);
+    }
   }
 
   /* ==========================================================================
-     Interactive Cold Chain Telemetry Chart (SVG Sparkline)
+     Interactive Cold-Chain Telemetry Chart & Route Map
      ========================================================================== */
   function renderTelemetryChart(batch) {
+    if (!telemetryChartContainer) return;
     const data = batch.telemetryHistory || [];
     if (data.length === 0) {
       telemetryChartContainer.innerHTML = `<div style="padding: 20px; color: var(--text-muted);">No telemetry points recorded.</div>`;
       return;
     }
 
+    const threshold = batch.temperatureThreshold || { min: DEFAULT_TEMP_MIN, max: DEFAULT_TEMP_MAX };
     const width = 560;
     const height = 180;
     const padding = 32;
 
-    const temps = data.map(d => d.temp);
-    const minTemp = Math.min(...temps, batch.temperatureThreshold?.min || 2) - 1.5;
-    const maxTemp = Math.max(...temps, batch.temperatureThreshold?.max || 14) + 1.5;
+    const temps = data.map((d) => d.temp);
+    const minTemp = Math.min(...temps, threshold.min) - 1.5;
+    const maxTemp = Math.max(...temps, threshold.max) + 1.5;
 
-    const getX = (idx) => padding + (idx / (data.length - 1)) * (width - padding * 2);
+    const getX = (idx) => (data.length === 1 ? width / 2 : padding + (idx / (data.length - 1)) * (width - padding * 2));
     const getY = (val) => height - padding - ((val - minTemp) / (maxTemp - minTemp)) * (height - padding * 2);
 
-    const thresholdMinY = getY(batch.temperatureThreshold?.min || 10);
-    const thresholdMaxY = getY(batch.temperatureThreshold?.max || 13.5);
+    const thresholdMinY = getY(threshold.min);
+    const thresholdMaxY = getY(threshold.max);
     const thresholdHeight = Math.abs(thresholdMinY - thresholdMaxY);
     const thresholdTop = Math.min(thresholdMinY, thresholdMaxY);
 
     const points = data.map((d, i) => `${getX(i)},${getY(d.temp)}`).join(" ");
     const areaPoints = `${getX(0)},${height - padding} ` + points + ` ${getX(data.length - 1)},${height - padding}`;
 
-    let svgHtml = `
+    telemetryChartContainer.innerHTML = `
       <svg viewBox="0 0 ${width} ${height}" style="width: 100%; height: 100%;" preserveAspectRatio="none">
         <defs>
           <linearGradient id="telemetryGrad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stop-color="#22d3ee" stop-opacity="0.35"/>
-            <stop offset="100%" stop-color="#22d3ee" stop-opacity="0.0"/>
+            <stop offset="0%" stop-color="#0284c7" stop-opacity="0.22"/>
+            <stop offset="100%" stop-color="#0284c7" stop-opacity="0.02"/>
           </linearGradient>
         </defs>
 
-        <!-- Safe Threshold Envelope Band -->
-        <rect x="${padding}" y="${thresholdTop}" width="${width - padding * 2}" height="${thresholdHeight}" fill="rgba(16, 185, 129, 0.12)" stroke="rgba(16, 185, 129, 0.25)" stroke-dasharray="4 4" rx="4"/>
-        <text x="${width - padding - 8}" y="${thresholdTop + 14}" fill="#34d399" font-size="10" text-anchor="end" font-weight="600">Safe Envelope: ${batch.temperatureThreshold.min}°C - ${batch.temperatureThreshold.max}°C</text>
+        <rect x="${padding}" y="${thresholdTop}" width="${width - padding * 2}" height="${thresholdHeight}" fill="rgba(16, 185, 129, 0.1)" stroke="var(--emerald-400)" stroke-opacity="0.45" stroke-dasharray="4 4" rx="4"/>
+        <text x="${width - padding - 8}" y="${Math.max(14, thresholdTop + 13)}" fill="var(--emerald-400)" font-size="10" text-anchor="end" font-weight="700">Safe Range: ${threshold.min}°C – ${threshold.max}°C</text>
 
-        <!-- Grid Lines -->
-        <line x1="${padding}" y1="${height - padding}" x2="${width - padding}" y2="${height - padding}" stroke="rgba(255,255,255,0.08)" stroke-width="1"/>
-        <line x1="${padding}" y1="${padding}" x2="${width - padding}" y2="${padding}" stroke="rgba(255,255,255,0.08)" stroke-width="1"/>
+        <line x1="${padding}" y1="${height - padding}" x2="${width - padding}" y2="${height - padding}" stroke="var(--border-subtle)" stroke-width="1"/>
+        <line x1="${padding}" y1="${padding}" x2="${width - padding}" y2="${padding}" stroke="var(--border-subtle)" stroke-width="1"/>
 
-        <!-- Area fill under temperature line -->
-        <polygon points="${areaPoints}" fill="url(#telemetryGrad)"/>
+        ${data.length > 1 ? `<polygon points="${areaPoints}" fill="url(#telemetryGrad)"/>` : ""}
+        ${data.length > 1 ? `<polyline points="${points}" fill="none" stroke="var(--cyan-400)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>` : ""}
 
-        <!-- Temperature Line -->
-        <polyline points="${points}" fill="none" stroke="#22d3ee" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
-
-        <!-- Sensor Data Points -->
-        ${data.map((d, i) => `
-          <circle cx="${getX(i)}" cy="${getY(d.temp)}" r="4" fill="#ffffff" stroke="#0891b2" stroke-width="2">
-            <title>${d.time}: ${d.temp}°C, ${d.humidity}% RH</title>
-          </circle>
-          <text x="${getX(i)}" y="${height - 12}" fill="#94a3b8" font-size="9" text-anchor="middle">${d.time.split(" ")[0]}</text>
-        `).join("")}
+        ${data
+          .map((d, i) => {
+            const isOut = d.temp > threshold.max || d.temp < threshold.min;
+            const strokeColor = isOut ? "#ef4444" : "var(--cyan-400)";
+            const fillColor = isOut ? "#fecaca" : "#ffffff";
+            return `
+              <circle cx="${getX(i)}" cy="${getY(d.temp)}" r="${isOut ? 5.5 : 4}" fill="${fillColor}" stroke="${strokeColor}" stroke-width="2.2">
+                <title>${d.time}: ${d.temp}°C, ${d.humidity}% RH${isOut ? " (ALERT)" : ""}</title>
+              </circle>
+              <text x="${getX(i)}" y="${getY(d.temp) - 9}" fill="${isOut ? "#ef4444" : "var(--text-main)"}" font-size="9" text-anchor="middle" font-weight="700">${d.temp}°C</text>
+              <text x="${getX(i)}" y="${height - 10}" fill="var(--text-muted)" font-size="9" text-anchor="middle">${String(d.time).split(" ")[0]}</text>
+            `;
+          })
+          .join("")}
       </svg>
     `;
-
-    telemetryChartContainer.innerHTML = svgHtml;
   }
 
-  /* ==========================================================================
-     Geographic Route Diagram (SVG Breadcrumbs)
-     ========================================================================== */
   function renderRouteMap(batch) {
-    const stages = batch.stages;
+    if (!routeMapContainer) return;
+    const totalNodes = 5;
+    const stages = batch.stages || [];
     const width = 560;
     const height = 180;
-    const nodeCount = stages.length;
-
-    const stepX = (width - 80) / (nodeCount - 1);
+    const stepX = (width - 80) / (totalNodes - 1);
     const posY = height / 2;
+    const completedIndex = Math.max(0, stages.length - 1);
 
-    let svgHtml = `
+    routeMapContainer.innerHTML = `
       <svg viewBox="0 0 ${width} ${height}" style="width: 100%; height: 100%;">
-        <line x1="40" y1="${posY}" x2="${width - 40}" y2="${posY}" stroke="rgba(255,255,255,0.12)" stroke-width="4" stroke-dasharray="6 6"/>
-        <line x1="40" y1="${posY}" x2="${40 + (stages.filter(s => s.status === 'completed').length - 1) * stepX}" y2="${posY}" stroke="#10b981" stroke-width="4"/>
+        <line x1="40" y1="${posY}" x2="${width - 40}" y2="${posY}" stroke="var(--border-subtle)" stroke-width="4" stroke-dasharray="6 6"/>
+        <line x1="40" y1="${posY}" x2="${40 + completedIndex * stepX}" y2="${posY}" stroke="var(--emerald-400)" stroke-width="4"/>
 
-        ${stages.map((s, idx) => {
+        ${STAGE_BLUEPRINTS.map((bp, idx) => {
+          const s = stages[idx];
           const cx = 40 + idx * stepX;
-          const isDone = s.status === "completed";
-          const isActive = s.status === "active";
-          const fillColor = isDone ? "#10b981" : (isActive ? "#f59e0b" : "#334155");
+          const isDone = s && s.status === "completed";
+          const isActive = s && s.status === "active";
+          const fillColor = isDone ? "var(--emerald-400)" : isActive ? "var(--amber-400)" : "#9ca3af";
+          const topLabel = s ? s.title.split(" ")[0] : `Stage ${idx + 1}`;
+          const botLabel = s ? s.location.split(",")[0].slice(0, 14) : "Pending";
 
           return `
             <g transform="translate(${cx}, ${posY})">
-              ${isActive ? `<circle cx="0" cy="0" r="16" fill="none" stroke="#f59e0b" stroke-width="2" opacity="0.6">
-                <animate attributeName="r" values="10;22;10" dur="2s" repeatCount="indefinite"/>
-                <animate attributeName="opacity" values="0.8;0;0.8" dur="2s" repeatCount="indefinite"/>
-              </circle>` : ''}
-              
+              ${
+                isActive
+                  ? `<circle cx="0" cy="0" r="16" fill="none" stroke="var(--amber-400)" stroke-width="2" opacity="0.7">
+                      <animate attributeName="r" values="10;22;10" dur="2s" repeatCount="indefinite"/>
+                      <animate attributeName="opacity" values="0.8;0;0.8" dur="2s" repeatCount="indefinite"/>
+                    </circle>`
+                  : ""
+              }
               <circle cx="0" cy="0" r="10" fill="${fillColor}" stroke="#ffffff" stroke-width="2"/>
-              <text x="0" y="-18" fill="#f8fafc" font-size="10" text-anchor="middle" font-weight="700">${s.title.split(" ")[0]}</text>
-              <text x="0" y="24" fill="#94a3b8" font-size="9" text-anchor="middle">${s.location.split(",")[0]}</text>
+              <text x="0" y="-18" fill="var(--text-main)" font-size="10" text-anchor="middle" font-weight="700">${topLabel}</text>
+              <text x="0" y="24" fill="var(--text-muted)" font-size="9" text-anchor="middle">${botLabel}</text>
             </g>
           `;
         }).join("")}
       </svg>
     `;
-
-    routeMapContainer.innerHTML = svgHtml;
   }
 
   /* ==========================================================================
-     Farmer Story & Sustainability
+     Farmer Story & Printable Label
      ========================================================================== */
   function renderFarmerStory(batch) {
     const f = batch.farmer;
@@ -602,15 +1140,6 @@ document.addEventListener("DOMContentLoaded", () => {
     document.getElementById("modal-tip-farm-name").textContent = `${f.farm} (${f.location})`;
   }
 
-  function renderSustainability(batch) {
-    document.getElementById("eco-carbon-val").textContent = batch.carbonSavings || "-20% CO₂";
-    document.getElementById("eco-water-val").textContent = batch.waterSaved || "300 Liters";
-    document.getElementById("eco-pack-val").textContent = batch.packaging || "100% Recyclable";
-  }
-
-  /* ==========================================================================
-     Printable Label Modal
-     ========================================================================== */
   function renderPrintableLabel(batch) {
     document.getElementById("label-produce-name").textContent = batch.name;
     document.getElementById("label-produce-farm").textContent = batch.farmer.farm;
@@ -618,10 +1147,10 @@ document.addEventListener("DOMContentLoaded", () => {
     document.getElementById("label-harvest-date").textContent = batch.harvestDate;
     document.getElementById("label-expiry-date").textContent = batch.expiryDate;
     document.getElementById("label-quality-grade").textContent = batch.grade || "Grade A+";
-    document.getElementById("label-temp-range").textContent = `${batch.temperatureThreshold.min}°C - ${batch.temperatureThreshold.max}°C`;
-    
-    const latestStage = batch.stages.filter(s => s.blockHash && s.blockHash.startsWith("0x")).slice(-1)[0];
-    document.getElementById("label-mini-hash").textContent = latestStage ? latestStage.blockHash.slice(0, 16) + '...' : '0xVerified';
+    document.getElementById("label-temp-range").textContent = batch.statusLabel || "Available in Store";
+
+    const latestStage = (batch.stages || []).filter((s) => s.blockHash && s.blockHash.startsWith("0x")).slice(-1)[0];
+    document.getElementById("label-mini-hash").textContent = latestStage ? latestStage.blockHash.slice(0, 16) + "..." : "0xVerified";
 
     const labelQrContainer = document.getElementById("printable-qr-code-canvas");
     labelQrContainer.innerHTML = "";
@@ -637,17 +1166,16 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   }
 
-  function openPrintableLabelModal() {
-    renderPrintableLabel(getBatchById(state.currentBatchId));
+  function openPrintableLabelModal(batchId) {
+    const batch = LedgerEngine.getBatchById(batchId || state.currentBatchId);
+    if (!batch) return;
+    renderPrintableLabel(batch);
     modalPrintableLabel.classList.add("open");
   }
 
-  btnPrintLabelModal.addEventListener("click", openPrintableLabelModal);
+  btnPrintLabelModal.addEventListener("click", () => openPrintableLabelModal());
   btnCloseLabelModal.addEventListener("click", () => modalPrintableLabel.classList.remove("open"));
-
-  btnTriggerPrint.addEventListener("click", () => {
-    window.print();
-  });
+  btnTriggerPrint.addEventListener("click", () => window.print());
 
   btnDownloadQrPng.addEventListener("click", () => {
     const canvas = document.querySelector("#printable-qr-code-canvas canvas") || document.querySelector("#printable-qr-code-canvas img");
@@ -660,9 +1188,6 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   });
 
-  /* ==========================================================================
-     Farmer Gratitude / Tip
-     ========================================================================== */
   function openFarmerTipModal() {
     modalFarmerTip.classList.add("open");
   }
@@ -672,11 +1197,9 @@ document.addEventListener("DOMContentLoaded", () => {
   btnCloseTipModal.addEventListener("click", () => modalFarmerTip.classList.remove("open"));
 
   btnSubmitFarmerTip.addEventListener("click", () => {
-    const batch = getBatchById(state.currentBatchId);
-    if (batch) {
-      batch.farmer.tipCount = (batch.farmer.tipCount || 100) + 1;
-      updateBatch(batch);
-      renderFarmerStory(batch);
+    const updated = LedgerEngine.incrementFarmerTip(state.currentBatchId);
+    if (updated) {
+      renderFarmerStory(updated);
       playBlockSound();
       showToast("Thank-you gratitude note delivered directly to the farmer!");
       modalFarmerTip.classList.remove("open");
@@ -685,49 +1208,53 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   /* ==========================================================================
-     Ledger Verification Actions
+     R4: Ledger Verification Button Actions
      ========================================================================== */
-  btnVerifyBlockchain.addEventListener("click", () => {
-    const batch = getBatchById(state.currentBatchId);
-    const result = LedgerEngine.verifyBatchChain(batch);
+  btnVerifyBlockchain.addEventListener("click", async () => {
+    const batch = LedgerEngine.getBatchById(state.currentBatchId);
+    const result = await LedgerEngine.verifyBatchChain(batch);
+    renderIntegrityBanner(result);
     playBlockSound();
     if (result.valid) {
-      showToast(`Whole chain verified: ${result.blockCount} blocks cryptographically linked and intact!`);
+      showToast(`Recompute & Compare passed: ${result.verifiedCount}/${result.blockCount} blocks verified!`);
     } else {
-      showToast(`Verification issue: ${result.reason}`);
+      showToast(`Verification failed: ${result.reason}`, "alert");
     }
   });
 
-  btnLedgerReverify.addEventListener("click", () => {
+  btnLedgerReverify.addEventListener("click", async () => {
+    const report = await LedgerEngine.verifyFullLedger();
     playBlockSound();
-    showToast("Whole blockchain ledger verified. All blocks validated with Proof-of-Origin consensus!");
-    renderLedgerExplorer();
+    if (report.valid) {
+      showToast(`R4 Full Ledger Check Passed: ${report.verifiedCount}/${report.totalBlocks} blocks recomputed & parent-linked!`);
+    } else {
+      showToast(`Ledger Integrity Alert: ${report.reason}`, "alert");
+    }
+    await renderLedgerExplorer();
   });
 
   /* ==========================================================================
-     Directory View - List View Rendering
+     L1 EXPLORER (READ-ONLY): Produce Directory View
      ========================================================================== */
-  let currentDirectoryCategory = "ALL";
-
   function renderDirectoryBatches(filterText = "") {
     const listContainer = document.getElementById("directory-batches-list");
     if (!listContainer) return;
-    const batches = loadBatches();
+    const batches = LedgerEngine.getAllBatches();
     listContainer.innerHTML = "";
 
-    const filtered = batches.filter(b => {
-      // Category filter
-      if (currentDirectoryCategory !== "ALL" && b.category.toLowerCase() !== currentDirectoryCategory.toLowerCase()) {
+    const filtered = batches.filter((b) => {
+      if (state.currentDirectoryCategory !== "ALL" && b.category.toLowerCase() !== state.currentDirectoryCategory.toLowerCase()) {
         return false;
       }
-      // Text filter
       if (!filterText) return true;
       const q = filterText.toLowerCase();
-      return b.name.toLowerCase().includes(q) ||
-             b.id.toLowerCase().includes(q) ||
-             b.category.toLowerCase().includes(q) ||
-             b.farmer.farm.toLowerCase().includes(q) ||
-             b.farmer.location.toLowerCase().includes(q);
+      return (
+        b.name.toLowerCase().includes(q) ||
+        b.id.toLowerCase().includes(q) ||
+        b.category.toLowerCase().includes(q) ||
+        b.farmer.farm.toLowerCase().includes(q) ||
+        b.farmer.location.toLowerCase().includes(q)
+      );
     });
 
     const countBadge = document.getElementById("directory-count-badge");
@@ -738,17 +1265,17 @@ document.addEventListener("DOMContentLoaded", () => {
     if (filtered.length === 0) {
       listContainer.innerHTML = `
         <div class="glass-panel" style="padding: 36px; text-align: center; color: var(--text-muted);">
-          No produce batches found matching "${filterText || currentDirectoryCategory}".
+          No produce batches found matching "${filterText || state.currentDirectoryCategory}".
         </div>
       `;
       return;
     }
 
-    filtered.forEach(batch => {
+    filtered.forEach((batch) => {
+      const cold = evaluateColdChain(batch);
       const row = document.createElement("div");
       row.className = "directory-row-item";
       row.innerHTML = `
-        <!-- Col 1: Produce & Variety -->
         <div class="dir-col-produce">
           <img src="${batch.image}" alt="${batch.name}" class="dir-produce-thumb">
           <div class="dir-produce-text">
@@ -757,12 +1284,10 @@ document.addEventListener("DOMContentLoaded", () => {
           </div>
         </div>
 
-        <!-- Col 2: Batch ID -->
         <div>
           <span class="mono-hash" style="font-size: 0.74rem; cursor: pointer;" title="Click to copy Batch ID">${batch.id}</span>
         </div>
 
-        <!-- Col 3: Farm Origin & Grower -->
         <div class="dir-col-farm">
           <div class="farm-name">${batch.farmer.farm}</div>
           <div class="farm-loc">
@@ -774,46 +1299,41 @@ document.addEventListener("DOMContentLoaded", () => {
           </div>
         </div>
 
-        <!-- Col 4: Harvest Date -->
         <div class="dir-col-date">
           <div class="date-main">${batch.harvestDate}</div>
           <div class="date-expiry">Exp: ${batch.expiryDate}</div>
         </div>
 
-        <!-- Col 5: Supply Chain Status -->
         <div class="dir-col-status">
-          <span class="dir-status-pill ${batch.status === 'retail' ? 'badge-completed' : 'badge-active'}">
-            <span class="pulse-dot" style="width: 6px; height: 6px; ${batch.status !== 'retail' ? 'background: var(--amber-400); box-shadow: 0 0 6px var(--amber-400);' : ''}"></span>
+          <span class="dir-status-pill ${batch.status === "retail" ? "badge-completed" : "badge-active"}">
+            <span class="pulse-dot" style="width: 6px; height: 6px; ${batch.status !== "retail" ? "background: var(--amber-400); box-shadow: 0 0 6px var(--amber-400);" : ""}"></span>
             ${batch.statusLabel}
           </span>
-          <span style="font-size: 0.7rem; color: var(--text-muted);">Trust Score: <strong style="color: var(--emerald-400);">${batch.trustScore}%</strong></span>
+          <span style="font-size: 0.7rem; color: ${cold.hasAlert ? "var(--amber-400)" : "var(--emerald-400)"}; font-weight: 600;">
+            ${cold.hasAlert ? `Thermal Alert (${cold.alerts.length})` : `Cold Chain OK (${cold.safeRange})`}
+          </span>
         </div>
 
-        <!-- Col 6: Action Button -->
         <div class="dir-col-action">
           <button class="btn-primary" style="padding: 7px 14px; font-size: 0.78rem;" data-trace-id="${batch.id}">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
               <polyline points="20 6 9 17 4 12"></polyline>
             </svg>
-            Scan & Trace
+            Trace Batch
           </button>
         </div>
       `;
 
-      // Copy batch ID on mono hash click
       const monoEl = row.querySelector(".mono-hash");
       monoEl.addEventListener("click", (e) => {
         e.stopPropagation();
-        navigator.clipboard.writeText(batch.id);
+        if (navigator.clipboard) navigator.clipboard.writeText(batch.id);
         showToast(`Copied ${batch.id} to clipboard!`);
       });
 
-      // Click to scan & open whole chain trace
       row.addEventListener("click", () => {
-        state.scanner.simulateScan(batch.id, () => {
-          selectBatch(batch.id, true);
-          switchView("view-trace");
-          showToast(`Displaying whole chain for ${batch.name}`);
+        state.scanner.simulateScan(batch.id, (decodedId) => {
+          routeTrace(decodedId, { source: "directory", view: "view-trace" });
         });
       });
 
@@ -821,13 +1341,12 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   }
 
-  // Filter chips interaction
   const chipButtons = document.querySelectorAll("#directory-category-chips .directory-chip-btn");
-  chipButtons.forEach(chip => {
+  chipButtons.forEach((chip) => {
     chip.addEventListener("click", () => {
-      chipButtons.forEach(c => c.classList.remove("active"));
+      chipButtons.forEach((c) => c.classList.remove("active"));
       chip.classList.add("active");
-      currentDirectoryCategory = chip.dataset.category;
+      state.currentDirectoryCategory = chip.dataset.category;
       const searchVal = directorySearchInput ? directorySearchInput.value : "";
       renderDirectoryBatches(searchVal);
     });
@@ -840,107 +1359,56 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   /* ==========================================================================
-     Register & Mint New Batch
+     L1 MINT WIZARD (W1 -> W2 Validated Batch Data -> W3 Append Request)
      ========================================================================== */
-  /* ==========================================================================
-     Register & Mint Produce Batch Across All 5 Supply Chain Facilities
-     ========================================================================== */
-  // Set default harvest date to 3 days ago for realistic store timeline
   const harvestDateInput = document.getElementById("form-harvest-date");
   if (harvestDateInput && !harvestDateInput.value) {
-    const defaultHarvest = new Date(Date.now() - 3 * 86400000).toISOString().split("T")[0];
-    harvestDateInput.value = defaultHarvest;
+    harvestDateInput.value = new Date(Date.now() - 3 * 86400000).toISOString().split("T")[0];
   }
 
-  // Autofill In-Store Produce Presets
   const btnAutofillFacilities = document.getElementById("btn-autofill-facilities");
   const SAMPLE_IN_STORE_PRESETS = [
     {
-      name: "Heirloom Cherry Tomatoes",
-      variety: "Sweet SunGold Vine-Ripened",
-      category: "Vine Vegetable",
+      farm: "Godavari Krishi Organic Farms",
+      farmLoc: "Nashik, Maharashtra",
+      farmer: "Rajesh Deshmukh",
+      name: "Nashik Vine Cherry Tomatoes",
+      variety: "Desi Vine-Ripened Organic",
+      category: "Vegetables & Tubers",
       image: "assets/images/strawberry.jpg",
-      grade: "Grade A+ Certified Organic",
-      brix: "11.2° Bx",
-      soil: "6.5 (Loamy silt)",
-      quote: "Hand-harvested at sunrise when the vine sugars peak. Zero synthetic pesticides.",
-      farm: "Sunny Brook Organic Terraces",
-      farmer: "Arthur Pendelton",
-      farmLoc: "Devon Organic Valley, UK",
-      packhouseName: "Devon Central Agro-Processing Packhouse",
-      packhouseLoc: "South West Logistics Hub, Devon, UK",
-      packhouseOperator: "Dr. Eleanor Vance (Chief Food Safety Inspector)",
-      packhouseNotes: "Ozonated micro-bubble wash, NIR optical weight grading & biodegradable pulp punnets.",
-      coldHubName: "Apex Regional Cold Logistics Terminal #4",
-      coldHubLoc: "Bristol Inland Freight Hub, UK",
-      coldHubTemp: "4.2°C",
-      coldHubOperator: "Automated Climate Gateway CH-88",
-      transitCarrier: "GreenLine Eco-Reefer Freight Van #VR-402",
-      transitRoute: "M4 Highway Corridor: Bristol to Central London",
-      transitTemp: "4.5°C",
-      transitOperator: "Swift Logistics Fleet Operator",
-      storeName: "Artisan Fresh Organic Supermarket",
-      storeLoc: "142 High Street, Kensington, London W8 4SG",
-      storeShelf: "Aisle 1 - Organic Fresh Produce Island #B-3",
-      storeOperator: "Markus Davies (Department Manager)"
+      storeName: "Blinkit Fresh Hub — Powai",
+      storeLoc: "Hiranandani Gardens, Powai, Mumbai",
+      tempMin: "2.0",
+      tempMax: "8.0",
+      coldTemp: "4.4"
     },
     {
-      name: "Crisp Washington Fuji Apples",
-      variety: "Highland Late Harvest Honey-Crisp",
-      category: "Orchard Fruit",
+      farm: "Sutlej Valley High-Altitude Orchards",
+      farmLoc: "Kinnaur, Himachal Pradesh",
+      farmer: "Vikram Thakur",
+      name: "Himachal Kinnaur Apples",
+      variety: "Crisp Mountain Royal Delicious",
+      category: "Fruits",
       image: "assets/images/mango.jpg",
-      grade: "Grade Extra Fancy Organic",
-      brix: "14.8° Bx",
-      soil: "6.8 (Volcanic Ash Loam)",
-      quote: "Tree-ripened under cool alpine mountain nights and hand-picked with care.",
-      farm: "Cascade Crest Highland Orchards",
-      farmer: "David Miller",
-      farmLoc: "Yakima Valley, Washington, USA",
-      packhouseName: "Yakima Valley Cold-Wash & Optical Sort Terminal",
-      packhouseLoc: "Yakima Agro-Logistics Center, WA",
-      packhouseOperator: "Sarah Jenkins (Postharvest QA Lead)",
-      packhouseNotes: "Chilled purified water bath, density sorting, and honeycomb fiber cradles.",
-      coldHubName: "Pacific Northwest CA Cold Terminal #12",
-      coldHubLoc: "Port of Seattle Cold Logistics Hub, WA",
-      coldHubTemp: "1.8°C",
-      coldHubOperator: "IoT Sensor Node PNW-09",
-      transitCarrier: "Trans-West Temperature Express Reefer #994",
-      transitRoute: "I-5 South Pacific Corridor to San Francisco",
-      transitTemp: "2.2°C",
-      transitOperator: "Trans-West Cold Carrier Fleet",
-      storeName: "Whole Harvest Artisan Market #104",
-      storeLoc: "450 Market Street, San Francisco, CA 94105",
-      storeShelf: "Organic Orchard Island - Display Bin A-2",
-      storeOperator: "Chloe Hernandez (Produce Lead)"
+      storeName: "Modern Bazaar Fresh",
+      storeLoc: "Vasant Vihar, New Delhi 110057",
+      tempMin: "1.0",
+      tempMax: "6.0",
+      coldTemp: "3.2"
     },
     {
-      name: "Hydroponic Butterhead Lettuce",
-      variety: "Zero-Pesticide Clean Crisphead",
-      category: "Leafy Greens",
+      farm: "Nilgiri Agro Hydroponic Greens",
+      farmLoc: "Ooty, Tamil Nadu",
+      farmer: "Meenakshi Nair",
+      name: "Ooty Hydroponic Spinach (Palak)",
+      variety: "Zero-Pesticide Tender Leaf",
+      category: "Vegetables & Tubers",
       image: "assets/images/lettuce.jpg",
-      grade: "Grade A+ CEA Certified",
-      brix: "4.8° Bx",
-      soil: "Pure Water Nutrient Film (pH 5.9)",
-      quote: "Grown in pure filtered rainwater inside our closed-loop vertical solar greenhouse.",
-      farm: "SkyHarvest Vertical Hydroponic Greenhouse",
-      farmer: "Elena Wood",
-      farmLoc: "Kent Sustainable Bio-Park, UK",
-      packhouseName: "Kent Automated Cleanroom Packhouse",
-      packhouseLoc: "Kent Bio-Park Logistics Gate 3, UK",
-      packhouseOperator: "Dr. Liam Gallagher (Food Safety Lead)",
-      packhouseNotes: "Root-intact packaging in breathable plant-based cellulose film.",
-      coldHubName: "South East Fresh Logistics Terminal #2",
-      coldHubLoc: "Maidstone Inland Logistics Terminal, UK",
-      coldHubTemp: "3.5°C",
-      coldHubOperator: "CleanChill Automated Gateway Node 14",
-      transitCarrier: "CleanRoute Electric Reefer Transit Van #EV-18",
-      transitRoute: "A20 / M20 Route directly into Central London",
-      transitTemp: "3.8°C",
-      transitOperator: "Zero-Emission Urban Delivery Lead",
-      storeName: "GreenGrocer Premier Food Hall",
-      storeLoc: "Covent Garden Market Hall, London WC2E 8RD",
-      storeShelf: "Chilled Greens Wall - Shelf 3",
-      storeOperator: "Oliver Bennett (Store Merchandiser)"
+      storeName: "Swiggy Instamart — Koramangala",
+      storeLoc: "4th Block, Koramangala, Bengaluru",
+      tempMin: "1.5",
+      tempMax: "5.5",
+      coldTemp: "3.8"
     }
   ];
 
@@ -950,49 +1418,22 @@ document.addEventListener("DOMContentLoaded", () => {
       const preset = SAMPLE_IN_STORE_PRESETS[currentPresetIndex % SAMPLE_IN_STORE_PRESETS.length];
       currentPresetIndex++;
 
-      // Crop Info
+      document.getElementById("form-farm").value = preset.farm;
+      document.getElementById("form-location").value = preset.farmLoc;
+      document.getElementById("form-farmer").value = preset.farmer;
+      document.getElementById("form-harvest-date").value = new Date(Date.now() - 3 * 86400000).toISOString().split("T")[0];
       document.getElementById("form-name").value = preset.name;
       document.getElementById("form-variety").value = preset.variety;
       document.getElementById("form-category").value = preset.category;
       document.getElementById("form-image-preset").value = preset.image;
-      document.getElementById("form-grade").value = preset.grade;
-      document.getElementById("form-brix").value = preset.brix;
-      document.getElementById("form-soil").value = preset.soil;
-      document.getElementById("form-farmer-quote").value = preset.quote;
-
-      // Facility 1: Farm
-      document.getElementById("form-farm").value = preset.farm;
-      document.getElementById("form-farmer").value = preset.farmer;
-      document.getElementById("form-location").value = preset.farmLoc;
-      const hDate = new Date(Date.now() - 3 * 86400000).toISOString().split("T")[0];
-      document.getElementById("form-harvest-date").value = hDate;
-
-      // Facility 2: Packhouse
-      document.getElementById("form-packhouse-name").value = preset.packhouseName;
-      document.getElementById("form-packhouse-loc").value = preset.packhouseLoc;
-      document.getElementById("form-packhouse-operator").value = preset.packhouseOperator;
-      document.getElementById("form-packhouse-notes").value = preset.packhouseNotes;
-
-      // Facility 3: Cold Hub
-      document.getElementById("form-cold-hub-name").value = preset.coldHubName;
-      document.getElementById("form-cold-hub-loc").value = preset.coldHubLoc;
-      document.getElementById("form-cold-hub-temp").value = preset.coldHubTemp;
-      document.getElementById("form-cold-hub-operator").value = preset.coldHubOperator;
-
-      // Facility 4: Transit
-      document.getElementById("form-transit-carrier").value = preset.transitCarrier;
-      document.getElementById("form-transit-route").value = preset.transitRoute;
-      document.getElementById("form-transit-temp").value = preset.transitTemp;
-      document.getElementById("form-transit-operator").value = preset.transitOperator;
-
-      // Facility 5: Store
       document.getElementById("form-store-name").value = preset.storeName;
       document.getElementById("form-store-loc").value = preset.storeLoc;
-      document.getElementById("form-store-shelf").value = preset.storeShelf;
-      document.getElementById("form-store-operator").value = preset.storeOperator;
+      if (document.getElementById("form-temp-min")) document.getElementById("form-temp-min").value = preset.tempMin;
+      if (document.getElementById("form-temp-max")) document.getElementById("form-temp-max").value = preset.tempMax;
+      if (document.getElementById("form-cold-temp")) document.getElementById("form-cold-temp").value = preset.coldTemp;
 
       playBlockSound();
-      showToast(`Autofilled "${preset.name}" with complete 5-facility in-store journey!`);
+      showToast(`Autofilled "${preset.name}" — ready to validate & mint!`);
     });
   }
 
@@ -1000,347 +1441,193 @@ document.addEventListener("DOMContentLoaded", () => {
     createBatchForm.addEventListener("submit", async (e) => {
       e.preventDefault();
 
-      // Read Crop Details
-      const name = document.getElementById("form-name").value.trim();
-      const variety = document.getElementById("form-variety").value.trim();
-      const category = document.getElementById("form-category").value;
-      const image = document.getElementById("form-image-preset").value;
-      const grade = document.getElementById("form-grade").value.trim() || "Grade A+ Certified Organic";
-      const brix = document.getElementById("form-brix").value.trim() || "11.2° Bx";
-      const soil = document.getElementById("form-soil").value.trim() || "6.5";
-      const quote = document.getElementById("form-farmer-quote").value.trim() || "Hand-harvested with sustainable precision.";
+      // W2: Validate batch entry data in L2 Controller
+      const validation = validateMintInput({
+        farm: document.getElementById("form-farm")?.value,
+        farmLoc: document.getElementById("form-location")?.value,
+        farmer: document.getElementById("form-farmer")?.value,
+        harvestDate: document.getElementById("form-harvest-date")?.value,
+        name: document.getElementById("form-name")?.value,
+        variety: document.getElementById("form-variety")?.value,
+        category: document.getElementById("form-category")?.value,
+        image: document.getElementById("form-image-preset")?.value,
+        storeName: document.getElementById("form-store-name")?.value,
+        storeLoc: document.getElementById("form-store-loc")?.value,
+        tempMin: document.getElementById("form-temp-min")?.value,
+        tempMax: document.getElementById("form-temp-max")?.value,
+        coldTemp: document.getElementById("form-cold-temp")?.value,
+        mintMode: document.getElementById("form-mint-mode")?.value
+      });
 
-      // Read Facility 1: Farm
-      const farm = document.getElementById("form-farm").value.trim();
-      const farmer = document.getElementById("form-farmer").value.trim();
-      const farmLoc = document.getElementById("form-location").value.trim();
-      const harvestDateVal = document.getElementById("form-harvest-date").value || new Date(Date.now() - 3 * 86400000).toISOString().split("T")[0];
+      if (!validation.valid) {
+        showToast(validation.errors[0], "alert");
+        return;
+      }
 
-      // Read Facility 2: Packhouse
-      const packhouseName = document.getElementById("form-packhouse-name")?.value.trim() || `${farm} Central Packhouse`;
-      const packhouseLoc = document.getElementById("form-packhouse-loc")?.value.trim() || farmLoc;
-      const packhouseOperator = document.getElementById("form-packhouse-operator")?.value.trim() || "QA Inspection Team";
-      const packhouseNotes = document.getElementById("form-packhouse-notes")?.value.trim() || "Ozonated micro-bubble wash & optical defect sorting.";
-
-      // Read Facility 3: Cold Storage Hub
-      const coldHubName = document.getElementById("form-cold-hub-name")?.value.trim() || "Regional Cold Logistics Terminal #4";
-      const coldHubLoc = document.getElementById("form-cold-hub-loc")?.value.trim() || "Inland Distribution Port";
-      const coldHubTemp = document.getElementById("form-cold-hub-temp")?.value.trim() || "4.2°C";
-      const coldHubOperator = document.getElementById("form-cold-hub-operator")?.value.trim() || "Automated Climate Gateway CH-88";
-
-      // Read Facility 4: Refrigerated Transit
-      const transitCarrier = document.getElementById("form-transit-carrier")?.value.trim() || "GreenLine Eco-Reefer Freight Van #VR-402";
-      const transitRoute = document.getElementById("form-transit-route")?.value.trim() || "Interstate Freight Corridor to Retailer";
-      const transitTemp = document.getElementById("form-transit-temp")?.value.trim() || "4.5°C";
-      const transitOperator = document.getElementById("form-transit-operator")?.value.trim() || "Swift Logistics Carrier Lead";
-
-      // Read Facility 5: Destination Supermarket
-      const storeName = document.getElementById("form-store-name")?.value.trim() || "Artisan Fresh Organic Supermarket";
-      const storeLoc = document.getElementById("form-store-loc")?.value.trim() || "142 High Street, Kensington, London";
-      const storeShelf = document.getElementById("form-store-shelf")?.value.trim() || "Aisle 1 - Organic Fresh Produce Island";
-      const storeOperator = document.getElementById("form-store-operator")?.value.trim() || "Markus Davies (Department Manager)";
-
-      // Generate Unique Batch ID
+      const v = validation.data;
       const randomSuffix = Math.floor(1000 + Math.random() * 9000);
-      const codePrefix = name.replace(/[^a-zA-Z]/g, '').slice(0, 3).toUpperCase() || "CRV";
+      const codePrefix = v.name.replace(/[^a-zA-Z]/g, "").slice(0, 3).toUpperCase() || "CRV";
       const batchId = `AGRI-2026-${codePrefix}-${randomSuffix}`;
       const today = new Date().toISOString().split("T")[0];
 
-      // Sequential chronological dates across the journey
-      const harvestD = new Date(harvestDateVal);
-      const packhouseD = new Date(harvestD.getTime() + 1 * 86400000).toISOString().split("T")[0];
-      const coldHubD = new Date(harvestD.getTime() + 2 * 86400000).toISOString().split("T")[0];
-      const transitD = new Date(harvestD.getTime() + 2.5 * 86400000).toISOString().split("T")[0];
-      const storeD = today;
+      const harvestD = new Date(v.harvestDate);
+      const dates = {
+        packhouseD: new Date(harvestD.getTime() + 1 * 86400000).toISOString().split("T")[0],
+        coldHubD: new Date(harvestD.getTime() + 2 * 86400000).toISOString().split("T")[0],
+        transitD: new Date(harvestD.getTime() + 2.5 * 86400000).toISOString().split("T")[0],
+        storeD: today
+      };
 
-      // 1. Genesis Block: Farm Harvest
-      const block1 = await LedgerEngine.createBlock(
-        batchId,
-        1,
-        "Farm Cultivation & Harvest",
-        farm,
-        farmer,
-        "0x0000000000000000000000000000000000000000000000000000000000000000",
-        { brix, soil, farmLoc, harvestDate: harvestDateVal }
-      );
+      const stageCountToMint = v.mintMode === "stage1" ? 1 : 5;
+      const stagesToMint = [];
+      for (let i = 1; i <= stageCountToMint; i++) {
+        stagesToMint.push(buildStageRecord(i, v, dates));
+      }
 
-      // 2. Block 2: Packhouse QA & Washing
-      const block2 = await LedgerEngine.createBlock(
-        batchId,
-        2,
-        "Packhouse QA & Ozonated Washing",
-        packhouseName,
-        packhouseOperator,
-        block1.blockHash,
-        { packhouseLoc, packhouseNotes, date: packhouseD }
-      );
+      const telemetryHistory = stagesToMint.map((s) => ({
+        time: s.title.split(" ")[0],
+        temp: s.temperatureC,
+        humidity: s.humidityPct || 88
+      }));
 
-      // 3. Block 3: Cold Storage Hub
-      const block3 = await LedgerEngine.createBlock(
-        batchId,
-        3,
-        "Smart Cold Storage & IoT Hub",
-        coldHubName,
-        coldHubOperator,
-        block2.blockHash,
-        { coldHubLoc, temp: coldHubTemp, date: coldHubD }
-      );
-
-      // 4. Block 4: Refrigerated Freight Transit
-      const block4 = await LedgerEngine.createBlock(
-        batchId,
-        4,
-        "Refrigerated Freight & Transit",
-        transitCarrier,
-        transitOperator,
-        block3.blockHash,
-        { transitRoute, temp: transitTemp, date: transitD }
-      );
-
-      // 5. Block 5: Retail Supermarket Shelf (Where Scanned)
-      const block5 = await LedgerEngine.createBlock(
-        batchId,
-        5,
-        "Retail Freshness Shelf (Store)",
-        storeName,
-        storeOperator,
-        block4.blockHash,
-        { storeLoc, storeShelf, date: storeD }
-      );
-
-      const newBatch = {
+      const newProfile = {
         id: batchId,
-        name,
-        variety,
-        category,
-        grade,
-        badge: "In-Store Verified Produce",
-        image,
-        status: "retail",
-        statusLabel: "Available on Store Shelf",
+        name: v.name,
+        variety: v.variety,
+        category: v.category,
+        grade: "Grade A+ Certified Organic",
+        badge: stageCountToMint === 5 ? "In-Store Verified Produce" : "Harvested (Stage 1/5)",
+        image: v.image,
+        status: stageCountToMint === 5 ? "retail" : "transit",
+        statusLabel: stageCountToMint === 5 ? "Available on Shelf" : "Harvested (Stage 1/5)",
         trustScore: 99.9,
-        harvestDate: harvestDateVal,
+        harvestDate: v.harvestDate,
         expiryDate: new Date(Date.now() + 12 * 86400000).toISOString().split("T")[0],
         packaging: "Compostable Certified Punnet",
         carbonSavings: "-22% CO₂ vs Global Supply Average",
         waterSaved: "340 Liters",
+        temperatureThreshold: { min: v.tempMin, max: v.tempMax, unit: "°C" },
+        telemetryHistory,
         farmer: {
-          name: farmer,
+          name: v.farmer,
           role: "Lead Grower & Agronomist",
-          farm,
-          location: farmLoc,
+          farm: v.farm,
+          location: v.farmLoc,
           coordinates: "51.5074° N, 0.1278° W",
           experience: "Certified Organic Agriculturist",
-          quote,
+          quote: `Sustainably cultivated and hand-picked with care at ${v.farm}.`,
           tipCount: 1
         },
         specs: {
-          brixSweetness: brix,
           weightPerUnit: "Standard Retail Punnet",
           pesticideDetection: "0.00 ppm Organic Pass",
-          ripenessWindow: "Peak Freshness (Ready to Eat)"
+          ripenessWindow: "Peak Freshness"
         },
         qrPayload: batchId,
-        temperatureThreshold: { min: 3.5, max: 8.0, unit: "°C" },
-        stages: [
-          {
-            id: "stage-1",
-            stageIndex: 1,
-            title: "Farm Cultivation & Harvest",
-            facility: farm,
-            location: farmLoc,
-            coords: [51.5074, 0.1278],
-            date: harvestDateVal,
-            time: "06:30 Sunrise",
-            operator: farmer,
-            status: "completed",
-            badge: "Harvest Verified",
-            icon: "sprout",
-            metrics: [
-              { label: "Cultivation Soil", value: soil, sub: "Tested Loam" },
-              { label: "Brix Sweetness", value: brix, sub: "Natural Sweetness" },
-              { label: "Quality Grade", value: grade, sub: "Origin Confirmed" },
-              { label: "Harvest Method", value: "Hand Picked", sub: "Gentle handling" }
-            ],
-            notes: `Harvested at ${farm}. ${quote}`,
-            certificates: ["Certified Organic Farm Origin", "GlobalGAP Compliance"],
-            blockHash: block1.blockHash,
-            prevHash: block1.prevHash
-          },
-          {
-            id: "stage-2",
-            stageIndex: 2,
-            title: "Packhouse QA & Ozonated Washing",
-            facility: packhouseName,
-            location: packhouseLoc,
-            coords: [51.5120, 0.1340],
-            date: packhouseD,
-            time: "11:15 Morning",
-            operator: packhouseOperator,
-            status: "completed",
-            badge: "QA Pass 100%",
-            icon: "check-circle",
-            metrics: [
-              { label: "Sanitization", value: "Ozonated Wash", sub: "Residue Free" },
-              { label: "Sorting Calibration", value: "Optical NIR Scan", sub: "Uniform size & color" },
-              { label: "Inspection Status", value: "Pesticide 0.00ppm", sub: "Safety clearance" },
-              { label: "Packaging Type", value: "Eco Pulp Punnet", sub: "100% Recyclable" }
-            ],
-            notes: `${packhouseNotes} Packaging sealed with cryptographic batch label.`,
-            certificates: ["ISO 22000 Food Safety", "HACCP Certified Facility"],
-            blockHash: block2.blockHash,
-            prevHash: block2.prevHash
-          },
-          {
-            id: "stage-3",
-            stageIndex: 3,
-            title: "Smart Cold Storage & IoT Hub",
-            facility: coldHubName,
-            location: coldHubLoc,
-            coords: [51.5200, 0.1400],
-            date: coldHubD,
-            time: "18:45 Evening",
-            operator: coldHubOperator,
-            status: "completed",
-            badge: "Temp Maintained",
-            icon: "thermometer",
-            metrics: [
-              { label: "Chamber Temp", value: coldHubTemp, sub: "Controlled climate" },
-              { label: "Relative Humidity", value: "90% RH", sub: "Moisture lock" },
-              { label: "Ethylene Level", value: "< 0.05 ppm", sub: "Catalytic scrub" },
-              { label: "Telemetry Node", value: "Active IoT", sub: "100% packet uptime" }
-            ],
-            notes: `Stored in automated climate-controlled chamber at ${coldHubName}. Zero temperature breaches detected.`,
-            certificates: ["GDP Cold Chain Compliance", "IoT Gateway Audited"],
-            blockHash: block3.blockHash,
-            prevHash: block3.prevHash
-          },
-          {
-            id: "stage-4",
-            stageIndex: 4,
-            title: "Refrigerated Freight & Transit",
-            facility: transitCarrier,
-            location: transitRoute,
-            coords: [51.5300, 0.1500],
-            date: transitD,
-            time: "07:20 Morning",
-            operator: transitOperator,
-            status: "completed",
-            badge: "Reefer Verified",
-            icon: "truck",
-            metrics: [
-              { label: "Transit Temp", value: transitTemp, sub: "Reefer active" },
-              { label: "Corridor Route", value: transitRoute, sub: "GPS monitored" },
-              { label: "Tamper Seal", value: "SEAL-INTACT", sub: "Cryptographic lock" },
-              { label: "Transit Health", value: "Optimal Freshness", sub: "Shock-padded" }
-            ],
-            notes: `Refrigerated transit via ${transitCarrier} along ${transitRoute}. Cargo seal verified upon store delivery.`,
-            certificates: ["Refrigerated Logistics Standard", "Cold Freight Certified"],
-            blockHash: block4.blockHash,
-            prevHash: block4.prevHash
-          },
-          {
-            id: "stage-5",
-            stageIndex: 5,
-            title: "Retail Freshness Shelf (Where Scanned)",
-            facility: storeName,
-            location: storeLoc,
-            coords: [51.5014, -0.1919],
-            date: storeD,
-            time: "09:30 Morning",
-            operator: storeOperator,
-            status: "completed",
-            badge: "Active on Shelf",
-            icon: "store",
-            metrics: [
-              { label: "Display Location", value: storeShelf, sub: "Store shelf slot" },
-              { label: "Store Facility", value: storeName, sub: "Verified Retailer" },
-              { label: "Consumer QR", value: "Active on Display", sub: "Scannable in store" },
-              { label: "Freshness Window", value: "Peak Quality", sub: "Ready for consumer" }
-            ],
-            notes: `Merchandised on store shelf at ${storeName} (${storeShelf}). Available for consumer purchase and instant QR traceability.`,
-            certificates: ["Certified Retail Partner", "Store Freshness Guarantee"],
-            blockHash: block5.blockHash,
-            prevHash: block5.prevHash
-          }
-        ],
-        telemetryHistory: [
-          { time: "Farm Harvest", temp: 8.0, humidity: 88 },
-          { time: "Packhouse Wash", temp: 6.2, humidity: 89 },
-          { time: "Cold Hub Storage", temp: 4.2, humidity: 90 },
-          { time: "Reefer Transit", temp: 4.5, humidity: 89 },
-          { time: "Store Delivery", temp: 5.0, humidity: 88 }
-        ]
+        createdAtMs: Date.now()
       };
 
-      addBatch(newBatch);
+      // W3: Append request -> L3 SHA-256 hashing & parent-hash linking -> L4 append-only store
+      const mintedBatch = await LedgerEngine.mintBatch(newProfile, stagesToMint);
+      const cold = evaluateColdChain(mintedBatch);
+
       playBlockSound();
-      showToast(`Batch ${newBatch.id} minted across 5 verified facilities! Ready to scan in store.`);
+      if (cold.hasAlert) {
+        showToast(`Minted ${mintedBatch.id} (${stageCountToMint} block(s)) — Cold-Chain Alert detected!`, "alert");
+      } else {
+        showToast(`Minted ${mintedBatch.id} (${stageCountToMint} block(s) sealed in L4 ledger)!`);
+      }
 
-      // Render & display newly minted batch in trace view
-      renderSampleBatches();
-      selectBatch(newBatch.id, true);
-      switchView("view-trace");
+      renderAdvanceBatchList();
+      await routeTrace(mintedBatch.id, { source: "mint-wizard", view: "view-trace", scroll: true });
 
-      // Open printable label modal so user can view/scan the generated packaging QR sticker
       setTimeout(() => {
-        openPrintableLabelModal(newBatch.id);
-      }, 400);
+        openPrintableLabelModal(mintedBatch.id);
+      }, 350);
     });
   }
 
   /* ==========================================================================
-     Advance Stage Portal (Simulate Supply Chain Logistics Movement)
+     Producer Stage Transition & Market Status List
      ========================================================================== */
   function renderAdvanceBatchList() {
     if (!advanceBatchList) return;
-    const batches = loadBatches();
+    const batches = LedgerEngine.getAllBatches();
     advanceBatchList.innerHTML = "";
 
-    batches.forEach(batch => {
-      const pendingStageIndex = batch.stages.findIndex(s => s.status === "pending");
-      const hasPending = pendingStageIndex !== -1;
-      const nextStage = hasPending ? batch.stages[pendingStageIndex] : null;
+    batches.forEach((batch) => {
+      const stageCount = batch.stages.length;
+      const isComplete = stageCount >= 5;
+      const nextBlueprint = !isComplete ? STAGE_BLUEPRINTS[stageCount] : null;
+      const cold = evaluateColdChain(batch);
 
       const card = document.createElement("div");
       card.className = "glass-panel";
-      card.style.padding = "16px";
+      card.style.padding = "18px";
       card.style.display = "flex";
-      card.style.justifyContent = "space-between";
-      card.style.alignItems = "center";
-      card.style.flexWrap = "wrap";
+      card.style.flexDirection = "column";
       card.style.gap = "14px";
 
       card.innerHTML = `
-        <div style="display: flex; align-items: center; gap: 14px;">
-          <img src="${batch.image}" style="width: 52px; height: 52px; border-radius: var(--radius-sm); object-fit: cover;">
-          <div>
-            <div style="font-size: 0.76rem; font-family: var(--font-mono); color: var(--amber-400);">${batch.id}</div>
-            <div style="font-weight: 700; font-size: 1.05rem;">${batch.name}</div>
-            <div style="font-size: 0.8rem; color: var(--text-secondary);">${batch.farmer.farm} • Current: <strong>${batch.statusLabel}</strong></div>
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 14px;">
+          <div style="display: flex; align-items: center; gap: 14px;">
+            <img src="${batch.image}" style="width: 52px; height: 52px; border-radius: var(--radius-sm); object-fit: cover;">
+            <div>
+              <div style="font-size: 0.76rem; font-family: var(--font-mono); color: var(--emerald-400);">${batch.id}</div>
+              <div style="font-weight: 700; font-size: 1.05rem;">${batch.name}</div>
+              <div style="font-size: 0.8rem; color: var(--text-secondary);">
+                ${batch.farmer.farm} • <strong style="color: ${isComplete ? "var(--emerald-400)" : "var(--amber-400)"};">${batch.statusLabel}</strong>
+                ${cold.hasAlert ? ' • <span style="color: #dc2626; font-weight: 700;">Cold-Chain Alert</span>' : ""}
+              </div>
+            </div>
+          </div>
+
+          <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+            <span class="stage-badge ${isComplete ? "badge-completed" : "badge-active"}">
+              ${isComplete ? `Out in Market (${stageCount}/5 Verified)` : `In Transit (${stageCount}/5 Stages)`}
+            </span>
+            <button class="btn-secondary" style="padding: 8px 14px; font-size: 0.82rem;" data-scan-market-id="${batch.id}">
+              View Trace &amp; QR
+            </button>
           </div>
         </div>
 
-        <div>
-          ${hasPending ? `
-            <button class="btn-primary" style="padding: 9px 18px; font-size: 0.84rem;" data-advance-id="${batch.id}">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <polyline points="9 18 15 12 9 6"></polyline>
-              </svg>
-              Advance to: ${nextStage.title}
-            </button>
-          ` : `
-            <span class="stage-badge badge-completed">
-              All 5 Stages Completed
-            </span>
-          `}
-        </div>
+        ${
+          !isComplete && nextBlueprint
+            ? `
+          <div class="stage-transition-box">
+            <div style="font-size: 0.82rem; font-weight: 700; color: var(--amber-400); margin-bottom: 10px;">
+              Next Stage Transition (W3 Append Request): Stage ${nextBlueprint.stageIndex} — ${nextBlueprint.title}
+            </div>
+            <div class="transition-inputs-grid">
+              <input type="text" class="form-control" data-field="facility" placeholder="Facility Name" value="${nextBlueprint.stageIndex === 5 ? "Blinkit Fresh Hub / Reliance Fresh" : `${batch.farmer.farm} Logistics Partner`}">
+              <input type="text" class="form-control" data-field="location" placeholder="Location" value="${nextBlueprint.stageIndex === 5 ? "Indiranagar, Bengaluru" : batch.farmer.location}">
+              <input type="number" step="0.1" class="form-control" data-field="temp" placeholder="Temp °C" value="${batch.temperatureThreshold ? ((batch.temperatureThreshold.min + batch.temperatureThreshold.max) / 2).toFixed(1) : "5.0"}">
+              <button type="button" class="btn-primary" style="padding: 9px 14px; font-size: 0.82rem; white-space: nowrap;" data-advance-id="${batch.id}">
+                Append Stage ${nextBlueprint.stageIndex} Block
+              </button>
+            </div>
+          </div>
+        `
+            : ""
+        }
       `;
 
-      if (hasPending) {
-        const btn = card.querySelector(`[data-advance-id="${batch.id}"]`);
-        btn.addEventListener("click", async () => {
-          await advanceBatchStage(batch.id, pendingStageIndex);
+      const scanBtn = card.querySelector(`[data-scan-market-id="${batch.id}"]`);
+      if (scanBtn) {
+        scanBtn.addEventListener("click", () => {
+          routeTrace(batch.id, { source: "producer-portal", view: "view-trace" });
+        });
+      }
+
+      const advanceBtn = card.querySelector(`[data-advance-id="${batch.id}"]`);
+      if (advanceBtn) {
+        advanceBtn.addEventListener("click", async () => {
+          const box = advanceBtn.closest(".stage-transition-box");
+          const facility = box.querySelector('[data-field="facility"]').value;
+          const location = box.querySelector('[data-field="location"]').value;
+          const temperatureC = box.querySelector('[data-field="temp"]').value;
+          await advanceBatchStage(batch.id, { facility, location, temperatureC });
         });
       }
 
@@ -1348,114 +1635,108 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   }
 
-  async function advanceBatchStage(batchId, stageIndex) {
-    const batch = getBatchById(batchId);
-    if (!batch) return;
-
-    const prevStage = batch.stages[stageIndex - 1];
-    const currentStage = batch.stages[stageIndex];
-
-    const today = new Date().toISOString().split("T")[0];
-    const timeNow = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-
-    const newBlock = await LedgerEngine.createBlock(
-      batch.id,
-      stageIndex + 1,
-      currentStage.title,
-      currentStage.facility,
-      currentStage.operator,
-      prevStage.blockHash,
-      { timestamp: today + " " + timeNow }
-    );
-
-    currentStage.status = "completed";
-    currentStage.date = today;
-    currentStage.time = timeNow;
-    currentStage.blockHash = newBlock.blockHash;
-    currentStage.prevHash = prevStage.blockHash;
-    currentStage.badge = "Stage Verified";
-
-    if (stageIndex + 1 < batch.stages.length) {
-      batch.stages[stageIndex + 1].status = "active";
-      batch.stages[stageIndex + 1].prevHash = newBlock.blockHash;
-      batch.status = "transit";
-      batch.statusLabel = `In Progress: ${batch.stages[stageIndex + 1].title}`;
-    } else {
-      batch.status = "retail";
-      batch.statusLabel = "Available on Supermarket Shelf";
-    }
-
-    updateBatch(batch);
-    playBlockSound();
-    showToast(`Block mined & stage advanced: ${currentStage.title}`);
-    renderAdvanceBatchList();
-    if (batch.id === state.currentBatchId) {
-      selectBatch(batch.id);
-    }
-  }
-
   /* ==========================================================================
-     Ledger Explorer View
+     L1 EXPLORER (READ-ONLY): Ledger Explorer View (L4 Block 0 -> Block N)
      ========================================================================== */
-  function renderLedgerExplorer() {
+  async function renderLedgerExplorer() {
     const blocksList = document.getElementById("ledger-blocks-list");
     if (!blocksList) return;
-    const batches = loadBatches();
-    blocksList.innerHTML = "";
 
-    let totalBlocks = 0;
-
-    batches.forEach(batch => {
-      batch.stages.forEach(stage => {
-        if (stage.blockHash && stage.blockHash.startsWith("0x")) {
-          totalBlocks++;
-          const blockCard = document.createElement("div");
-          blockCard.className = "glass-panel";
-          blockCard.style.padding = "18px";
-          blockCard.style.borderLeft = "4px solid var(--emerald-400)";
-
-          blockCard.innerHTML = `
-            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 8px;">
-              <div style="display: flex; align-items: center; gap: 10px;">
-                <span class="stage-badge badge-completed">Stage ${stage.stageIndex}</span>
-                <span style="font-weight: 700; font-size: 1.05rem;">${batch.name}</span>
-                <span style="font-family: var(--font-mono); font-size: 0.8rem; color: var(--amber-400);">${batch.id}</span>
-              </div>
-              <div style="font-size: 0.8rem; color: var(--text-muted);">${stage.date} • ${stage.time}</div>
-            </div>
-
-            <div style="font-size: 0.85rem; color: var(--text-secondary); margin-bottom: 10px;">
-              ${stage.title} • Facility: <strong>${stage.facility}</strong> • Operator: <strong>${stage.operator}</strong>
-            </div>
-
-            <div style="display: flex; flex-direction: column; gap: 6px; font-size: 0.78rem;">
-              <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-                <span style="color: var(--text-muted); font-weight: 700;">BLOCK HASH:</span>
-                <span class="mono-hash">${stage.blockHash}</span>
-              </div>
-              <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-                <span style="color: var(--text-muted); font-weight: 700;">PREV HASH:</span>
-                <span class="mono-hash" style="color: #94a3b8;">${stage.prevHash}</span>
-              </div>
-            </div>
-          `;
-
-          blocksList.appendChild(blockCard);
-        }
-      });
+    const blocks = LedgerEngine.getAllBlocks();
+    const report = await LedgerEngine.verifyFullLedger();
+    const batchesById = {};
+    LedgerEngine.getAllBatches().forEach((b) => {
+      batchesById[b.id] = b;
     });
 
+    blocksList.innerHTML = "";
+
     const totalEl = document.getElementById("ledger-total-blocks");
-    if (totalEl) totalEl.textContent = `${totalBlocks} Blocks`;
+    if (totalEl) totalEl.textContent = `${blocks.length} Blocks (0..${Math.max(0, blocks.length - 1)})`;
+
+    const tamperEl = document.getElementById("ledger-tamper-status");
+    if (tamperEl) {
+      tamperEl.textContent = report.valid ? "100% Intact" : `Broken @ #${report.brokenIndex}`;
+      tamperEl.className = `hero-stat-value ${report.valid ? "verified" : ""}`;
+      tamperEl.style.color = report.valid ? "" : "#f87171";
+    }
+
+    const merkleEl = document.getElementById("ledger-merkle-root");
+    if (merkleEl && report.merkleRoot) {
+      merkleEl.textContent = `${report.merkleRoot.slice(0, 10)}...${report.merkleRoot.slice(-4)}`;
+      merkleEl.title = report.merkleRoot;
+    }
+
+    blocks.forEach((blk, idx) => {
+      const check = report.blockResults[idx] || { valid: false };
+      const isGenesis = blk.index === 0 || blk.type === "GENESIS";
+      const batch = batchesById[blk.batchId];
+      const blockCard = document.createElement("div");
+      blockCard.className = "glass-panel";
+      blockCard.style.padding = "18px";
+      blockCard.style.borderLeft = check.valid
+        ? isGenesis
+          ? "4px solid var(--cyan-400)"
+          : "4px solid var(--emerald-400)"
+        : "4px solid #ef4444";
+
+      blockCard.innerHTML = `
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 8px;">
+          <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+            <span class="stage-badge ${isGenesis ? "badge-active" : "badge-completed"}">
+              ${isGenesis ? "Block 0 • Genesis" : `Block ${blk.index} • Stage ${blk.stageIndex}`}
+            </span>
+            <span style="font-weight: 700; font-size: 1.02rem;">
+              ${isGenesis ? blk.data.title : batch ? batch.name : blk.batchId}
+            </span>
+            ${!isGenesis ? `<span style="font-family: var(--font-mono); font-size: 0.78rem; color: var(--amber-400);">${blk.batchId}</span>` : ""}
+          </div>
+          <div style="display: flex; align-items: center; gap: 8px;">
+            <span class="stage-badge ${check.valid ? "badge-completed" : "badge-danger"}">
+              ${check.valid ? "Recompute &amp; Compare: Valid" : "TAMPER DETECTED"}
+            </span>
+            <span style="font-size: 0.78rem; color: var(--text-muted);">${blk.data?.date || blk.timestamp.slice(0, 10)}</span>
+          </div>
+        </div>
+
+        <div style="font-size: 0.85rem; color: var(--text-secondary); margin-bottom: 10px;">
+          ${isGenesis ? `${blk.data.protocol} (${blk.data.network})` : `${blk.data.title} • Facility: <strong>${blk.data.facility}</strong>`}
+        </div>
+
+        <div style="display: flex; flex-direction: column; gap: 6px; font-size: 0.78rem;">
+          <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+            <span style="color: var(--text-muted); font-weight: 700;">h = SHA256(B${blk.index}):</span>
+            <span class="mono-hash">${blk.hash}</span>
+          </div>
+          <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+            <span style="color: var(--text-muted); font-weight: 700;">prev = ${isGenesis ? "0x000... (Genesis)" : `h(B${blk.index - 1})`}:</span>
+            <span class="mono-hash" style="color: var(--text-secondary); background: var(--bg-subtle); border-color: var(--border-subtle);">${blk.prevHash}</span>
+          </div>
+        </div>
+      `;
+
+      blocksList.appendChild(blockCard);
+    });
   }
+
+  // Expose Controller API for automated verification
+  window.AgriController = {
+    validateMintInput,
+    validateStageTransitionInput,
+    evaluateColdChain,
+    advanceBatchStage,
+    routeTrace
+  };
 
   /* ==========================================================================
      Initial App Bootstrap
      ========================================================================== */
-  // On load, keep the whole chain info hidden until a QR code is scanned or batch ID entered
+  await updateHeaderLedgerPill();
+  renderSampleBatches();
+
   const urlParams = new URLSearchParams(window.location.search);
   const paramBatch = urlParams.get("batch");
   if (paramBatch) {
-    handleScannedData(paramBatch);
+    await routeTrace(paramBatch, { source: "url-param", scroll: false });
   }
 });
