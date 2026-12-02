@@ -70,9 +70,9 @@
   const CROP_KNOWLEDGE = [
     {
       keywords: ["apple", "kinnaur", "seb"],
-      name: "Himachal Kinnaur Apples",
+      name: "Apples",
       category: "Fruits",
-      variety: "High-Altitude Royal Delicious",
+      variety: "Kinnaur Royal Delicious",
       image: "assets/images/apple.svg",
       storage: "Keep unwashed in a cool, airy basket; rinse just before slicing.",
       nutrition: "Rich in soluble fibre, vitamin C, and natural antioxidants.",
@@ -80,9 +80,9 @@
     },
     {
       keywords: ["orange", "santra", "nagpur", "mandarin", "citrus"],
-      name: "Nagpur Santra Oranges",
+      name: "Oranges",
       category: "Fruits",
-      variety: "GI-Tagged Loose-Jacket Santra",
+      variety: "Nagpur Loose-Jacket Santra",
       image: "assets/images/mango.jpg",
       storage: "Store in a ventilated mesh bag away from direct heat for up to 7 days.",
       nutrition: "Rich in vitamin C and refreshing citrus flavonoids.",
@@ -90,29 +90,29 @@
     },
     {
       keywords: ["mango", "alphonso", "ratnagiri", "hapus", "kesar"],
-      name: "Ratnagiri Alphonso Mangoes",
+      name: "Mangoes",
       category: "Fruits",
-      variety: "GI-Certified Hapus",
+      variety: "Ratnagiri Alphonso Hapus",
       image: "assets/images/mango.jpg",
       storage: "Keep in breathable paper or hay box until fragrant, then chill briefly before serving.",
       nutrition: "Loaded with vitamin A (beta-carotene), vitamin C, and natural nectar.",
       pairing: "Delicious as aamras, mango lassi, or fresh slices."
     },
     {
-      keywords: ["grape", "nashik", "berry", "strawberry", "berries"],
-      name: "Nashik Valley Fresh Grapes",
+      keywords: ["grape", "banana", "berry", "strawberry", "berries"],
+      name: "Bananas",
       category: "Fruits",
-      variety: "Thompson Seedless Organic",
+      variety: "Yelakki Hill Select",
       image: "assets/images/strawberry.jpg",
-      storage: "Keep unwashed with stems intact; rinse lightly just before eating.",
-      nutrition: "Contains heart-friendly polyphenols and hydrating natural energy.",
-      pairing: "Ideal for crisp snacking and fruit salads."
+      storage: "Keep at room temperature away from direct heat.",
+      nutrition: "Contains potassium, vitamin B6, and natural energy.",
+      pairing: "Great for snacking, smoothies, and fruit salads."
     },
     {
       keywords: ["avocado", "coorg", "hass"],
-      name: "Coorg Hass Avocados",
+      name: "Avocados",
       category: "Fruits",
-      variety: "Single-Origin Shade-Grown",
+      variety: "Coorg Shade-Grown Hass",
       image: "assets/images/avocado.jpg",
       storage: "Let ripen at room temperature for 2–3 days until softly yielding.",
       nutrition: "High in healthy monounsaturated fats, potassium, and folate.",
@@ -120,9 +120,9 @@
     },
     {
       keywords: ["lettuce", "spinach", "palak", "greens", "hydroponic", "nilgiri"],
-      name: "Nilgiri Hydroponic Greens",
+      name: "Spinach",
       category: "Vegetables & Tubers",
-      variety: "Zero-Pesticide Tender Leaf",
+      variety: "Ooty Tender Baby Palak",
       image: "assets/images/lettuce.jpg",
       storage: "Wrap loosely in dry kitchen paper inside an airtight container.",
       nutrition: "Provides iron, vitamin K, and clean mineral electrolytes.",
@@ -130,19 +130,19 @@
     },
     {
       keywords: ["potato", "alu", "aloo", "agra", "tuber", "tomato", "onion"],
-      name: "Agra Himalayan Red Potatoes",
+      name: "Potatoes",
       category: "Vegetables & Tubers",
-      variety: "Thin-Skinned Ruby Red",
+      variety: "Agra Ruby Red Skin",
       image: "assets/images/potato.svg",
       storage: "Keep in a cool, dark breathable sack away from moisture.",
       nutrition: "Provides vitamin B6, potassium, and steady energy.",
       pairing: "Excellent for jeera aloo, roasting, and stuffed parathas."
     },
     {
-      keywords: ["basmati", "rice", "chawal", "punjab", "cereal"],
-      name: "Punjab Heritage Basmati Rice",
+      keywords: ["basmati", "rice", "chawal", "wheat", "punjab", "cereal"],
+      name: "Basmati Rice",
       category: "Cereals & Millets",
-      variety: "24-Month Aged Extra-Long",
+      variety: "Aged 1121 Extra-Long Grain",
       image: "assets/images/basmati.svg",
       storage: "Store airtight in a cool dry pantry for peak aged aroma.",
       nutrition: "Naturally gluten-free long-grain aromatic carbohydrate.",
@@ -150,60 +150,60 @@
     },
     {
       keywords: ["millet", "foxtail", "ragi", "jowar", "bajra", "kangni", "mandya"],
-      name: "Mandya Organic Foxtail Millet",
+      name: "Foxtail Millet",
       category: "Cereals & Millets",
-      variety: "Unpolished Siridhanya Grade",
+      variety: "Unpolished Siridhanya Kangni",
       image: "assets/images/millet.svg",
       storage: "Store in a sealed dry jar; light dry-roasting brings out nutty notes.",
       nutrition: "High in plant protein, iron, and gut-friendly fibre.",
       pairing: "Wonderful for khichdi, South Indian pongal, or crispy dosas."
     },
     {
-      keywords: ["dal", "toor", "arhar", "pulse", "pulses", "lentil", "bundelkhand", "chana"],
-      name: "Bundelkhand Organic Toor Dal",
+      keywords: ["dal", "toor", "arhar", "pulse", "pulses", "lentil", "chana", "moong", "masoor", "rajma"],
+      name: "Toor Dal",
       category: "Pulses (Legumes)",
-      variety: "Rain-Fed Unpolished Arhar",
+      variety: "Unpolished Bundelkhand Arhar",
       image: "assets/images/pulses.svg",
       storage: "Keep dry in a sealed jar; soak 20–30 minutes before cooking.",
       nutrition: "Rich plant protein, folate, iron, and magnesium.",
       pairing: "Great for homestyle tadka dal and sambar."
     },
     {
-      keywords: ["mustard", "sarson", "oilseed", "bharatpur", "groundnut", "sesame"],
-      name: "Bharatpur Yellow Mustard Seeds",
+      keywords: ["mustard", "sarson", "oilseed", "groundnut", "peanut", "sesame", "soybean", "sunflower"],
+      name: "Mustard Seeds",
       category: "Oilseeds",
-      variety: "High-Oil Non-GMO Cultivar",
+      variety: "Bharatpur Pusa Bold Yellow",
       image: "assets/images/mustard.svg",
       storage: "Store whole seeds airtight away from stove steam.",
       nutrition: "Natural omega fatty acids, selenium, and wholesome spice oils.",
       pairing: "Ideal for tadka tempering, pickles, and kasundi."
     },
     {
-      keywords: ["pepper", "turmeric", "haldi", "cardamom", "spice", "chilli", "tea", "coffee", "saffron"],
-      name: "Idukki Malabar Black Pepper",
+      keywords: ["pepper", "turmeric", "haldi", "cardamom", "spice", "chilli", "saffron"],
+      name: "Black Pepper",
       category: "Spices & Condiments",
-      variety: "High-Piperine Bold Tellicherry",
+      variety: "Tellicherry Bold TGSEB",
       image: "assets/images/pepper.svg",
       storage: "Store whole spices in airtight jars out of direct sunlight.",
       nutrition: "Natural piperine / curcumin compounds rich in protective antioxidants.",
       pairing: "Enhances rasam, curries, haldi milk, and spiced brews."
     },
     {
-      keywords: ["cotton", "fibre", "guntur", "jute"],
-      name: "Guntur Extra-Long Staple Cotton",
+      keywords: ["cotton", "fibre", "jute", "tea", "coffee", "cashew"],
+      name: "Cotton",
       category: "Cash & Fibre Crops",
-      variety: "32mm Extra-Long Staple Lint",
+      variety: "Deccan Extra-Long Staple",
       image: "assets/images/cotton.svg",
-      storage: "Kept dry and baled for textile purity.",
-      nutrition: "100% biodegradable natural cellulose fibre.",
-      pairing: "Spun into breathable organic fabrics."
+      storage: "Kept dry and properly packed for lasting freshness.",
+      nutrition: "High quality natural Indian estate crop.",
+      pairing: "Sourced directly from regional producer cooperatives."
     }
   ];
 
   const EXTRA_MINT_IDEAS = [
     {
-      name: "Wayanad Organic Lakadong Turmeric",
-      variety: "High-Curcumin Whole Dried Haldi",
+      name: "Turmeric",
+      variety: "Lakadong High-Curcumin Haldi",
       category: "Spices & Condiments",
       farm: "Sahyadri Tribal Spice Co-op",
       location: "Wayanad, Kerala",
@@ -420,7 +420,7 @@
     const ctrlState = window.AgriController ? window.AgriController.getState() : {};
     const activeBatch = batches.find((b) => b.id === ctrlState.currentBatchId) || batches[0] || null;
     const weatherToday = ctrlState.latestWeather?.days?.[0]
-      ? `Today origin weather (${ctrlState.latestWeather.label}): high ${Math.round(ctrlState.latestWeather.days[0].max)}C, low ${Math.round(ctrlState.latestWeather.days[0].min)}C.`
+      ? `Current weather (${ctrlState.latestWeather.label}): high ${Math.round(ctrlState.latestWeather.days[0].max)}C, low ${Math.round(ctrlState.latestWeather.days[0].min)}C.`
       : "";
 
     const catalogLines = batches.map((b) => {
@@ -460,11 +460,11 @@
 
     if (/(list|all produce|all batches|available|what do you have|catalog|items)/i.test(qLower)) {
       const makeTags = (arr) =>
-        arr.map((b) => `<button type="button" class="ai-trace-pill" data-ai-trace-id="${escapeHtml(b.id)}">${escapeHtml(b.name)}</button>`).join("");
+        arr.slice(0, 12).map((b) => `<button type="button" class="ai-trace-pill" data-ai-trace-id="${escapeHtml(b.id)}">${escapeHtml(b.name)}</button>`).join("");
       return `
-        <p>We currently have <strong>${batches.length} verified harvests</strong> ready to view:</p>
+        <p>We currently track <strong>${batches.length} harvests</strong> across India (Fruits, Vegetables, Grains, Pulses, Oilseeds, Spices &amp; Cash Crops):</p>
         <div class="ai-pill-wrap">${makeTags(batches)}</div>
-        <p style="font-size:0.78rem; color: var(--text-muted);">Tap any produce item above to view its full farm journey.</p>
+        <p style="font-size:0.78rem; color: var(--text-muted);">Showing top items here — open <strong>Produce List</strong> to browse all ${batches.length}!</p>
       `;
     }
 
@@ -502,7 +502,7 @@
     }
 
     return `
-      <p>Happy to help! You can ask me about any item in our store (such as <em>Himachal Kinnaur Apples</em>, <em>Idukki Black Pepper</em>, or <em>Punjab Basmati Rice</em>), how fresh it is, or how to store it.</p>
+      <p>Happy to help! You can ask me about any item in our store (such as <em>Apples</em>, <em>Black Pepper</em>, <em>Basmati Rice</em>, or <em>Saffron</em>), how fresh it is, or how to store it.</p>
     `;
   }
 

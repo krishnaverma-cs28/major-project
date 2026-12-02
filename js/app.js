@@ -472,7 +472,6 @@ document.addEventListener("DOMContentLoaded", async () => {
     renderPrintableLabel(found);
     renderSampleBatches();
     updateHeaderLedgerPill();
-    fetchWeeklyWeatherForBatch(found);
     document.dispatchEvent(new CustomEvent("agritrace:batch-traced", { detail: { batch: found, integrity } }));
 
     if (options.view) {
@@ -1222,21 +1221,21 @@ document.addEventListener("DOMContentLoaded", async () => {
       farm: "Godavari Krishi Organic Farms",
       farmLoc: "Nashik, Maharashtra",
       farmer: "Rajesh Deshmukh",
-      name: "Nashik Vine Cherry Tomatoes",
-      variety: "Desi Vine-Ripened Organic",
+      name: "Tomatoes",
+      variety: "Nashik Vine-Ripened Organic",
       category: "Vegetables & Tubers",
       image: "assets/images/strawberry.jpg",
       storeName: "Blinkit Fresh Hub — Powai",
       storeLoc: "Hiranandani Gardens, Powai, Mumbai"
     },
     {
-      farm: "Sutlej Valley High-Altitude Orchards",
+      farm: "Sutlej Valley High Orchards",
       farmLoc: "Kinnaur, Himachal Pradesh",
       farmer: "Vikram Thakur",
-      name: "Himachal Kinnaur Apples",
-      variety: "Crisp Mountain Royal Delicious",
+      name: "Apples",
+      variety: "Kinnaur Royal Delicious",
       category: "Fruits",
-      image: "assets/images/mango.jpg",
+      image: "assets/images/apple.svg",
       storeName: "Modern Bazaar Fresh",
       storeLoc: "Vasant Vihar, New Delhi 110057"
     },
@@ -1244,8 +1243,8 @@ document.addEventListener("DOMContentLoaded", async () => {
       farm: "Nilgiri Agro Hydroponic Greens",
       farmLoc: "Ooty, Tamil Nadu",
       farmer: "Meenakshi Nair",
-      name: "Ooty Hydroponic Spinach (Palak)",
-      variety: "Zero-Pesticide Tender Leaf",
+      name: "Spinach",
+      variety: "Ooty Tender Baby Palak",
       category: "Vegetables & Tubers",
       image: "assets/images/lettuce.jpg",
       storeName: "Swiggy Instamart — Koramangala",
@@ -1529,22 +1528,9 @@ document.addEventListener("DOMContentLoaded", async () => {
   }
 
   /* ==========================================================================
-     Weekly Weather Report (Fetched live every page load via Open-Meteo)
+     Weekly Weather Report (Pari Chowk, Greater Noida - fetched live on load)
      ========================================================================== */
-  const WEATHER_DEFAULT = { lat: 31.5892, lon: 78.475, label: "Kinnaur, Himachal Pradesh" };
-  let activeWeatherLocation = { ...WEATHER_DEFAULT };
-
-  function parseFarmCoords(coordStr) {
-    if (!coordStr || typeof coordStr !== "string") return null;
-    const match = coordStr.match(/([\d.]+)\s*°?\s*([NS])?,\s*([\d.]+)\s*°?\s*([EW])?/i);
-    if (!match) return null;
-    let lat = parseFloat(match[1]);
-    let lon = parseFloat(match[3]);
-    if (match[2] && match[2].toUpperCase() === "S") lat = -lat;
-    if (match[4] && match[4].toUpperCase() === "W") lon = -lon;
-    if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
-    return { lat, lon };
-  }
+  const WEATHER_DEFAULT = { lat: 28.4652, lon: 77.5112, label: "Pari Chowk, Greater Noida" };
 
   function decodeWmoWeather(code) {
     if (code === 0) return { icon: "☀️", label: "Sunny" };
@@ -1561,13 +1547,13 @@ document.addEventListener("DOMContentLoaded", async () => {
     const days = [];
     const base = new Date();
     const patterns = [
-      { code: 0, max: 32, min: 22, rain: 5 },
-      { code: 1, max: 31, min: 21, rain: 10 },
-      { code: 2, max: 30, min: 21, rain: 20 },
-      { code: 0, max: 32, min: 22, rain: 5 },
-      { code: 61, max: 29, min: 20, rain: 45 },
-      { code: 1, max: 31, min: 21, rain: 15 },
-      { code: 0, max: 33, min: 22, rain: 5 }
+      { code: 0, max: 24, min: 11, rain: 5 },
+      { code: 1, max: 23, min: 10, rain: 5 },
+      { code: 45, max: 22, min: 10, rain: 10 },
+      { code: 0, max: 24, min: 11, rain: 5 },
+      { code: 2, max: 23, min: 12, rain: 15 },
+      { code: 1, max: 23, min: 11, rain: 5 },
+      { code: 0, max: 25, min: 11, rain: 5 }
     ];
     for (let i = 0; i < 7; i++) {
       const d = new Date(base.getTime() + i * 86400000);
@@ -1590,12 +1576,12 @@ document.addEventListener("DOMContentLoaded", async () => {
     const badgeEl = document.getElementById("weather-source-badge");
     if (!grid) return;
 
-    if (titleEl) titleEl.textContent = `7-Day Farm Weather • ${locationLabel}`;
+    if (titleEl) titleEl.textContent = `7-Day Weather • ${locationLabel}`;
     const nowTime = new Date().toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: true });
     if (subEl) {
       subEl.textContent = isLive
-        ? `Live 7-day agricultural forecast • Updated ${nowTime} IST`
-        : `Offline regional estimate (network unavailable) • ${nowTime}`;
+        ? `Live 7-day forecast • Updated ${nowTime} IST`
+        : `Offline local estimate (network unavailable) • ${nowTime}`;
     }
     if (badgeEl) {
       badgeEl.textContent = isLive ? "Live Forecast" : "Offline Mode";
@@ -1620,8 +1606,8 @@ document.addEventListener("DOMContentLoaded", async () => {
       .join("");
   }
 
-  async function fetchWeeklyWeather(lat, lon, label) {
-    activeWeatherLocation = { lat, lon, label };
+  async function fetchWeeklyWeather() {
+    const { lat, lon, label } = WEATHER_DEFAULT;
     const url = `https://api.open-meteo.com/v1/forecast?latitude=${encodeURIComponent(lat)}&longitude=${encodeURIComponent(lon)}&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=Asia%2FKolkata&forecast_days=7&_t=${Date.now()}`;
     try {
       const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
@@ -1638,8 +1624,8 @@ document.addEventListener("DOMContentLoaded", async () => {
       const days = json.daily.time.map((dateStr, i) => ({
         date: dateStr,
         code: json.daily.weather_code[i] ?? 0,
-        max: json.daily.temperature_2m_max[i] ?? 30,
-        min: json.daily.temperature_2m_min[i] ?? 20,
+        max: json.daily.temperature_2m_max[i] ?? 24,
+        min: json.daily.temperature_2m_min[i] ?? 11,
         rain: json.daily.precipitation_probability_max?.[i] ?? 0
       }));
       state.latestWeather = { live: true, label, days };
@@ -1653,20 +1639,11 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
   }
 
-  function fetchWeeklyWeatherForBatch(batch) {
-    if (!batch || !batch.farmer) return;
-    const parsed = parseFarmCoords(batch.farmer.coordinates);
-    if (parsed) {
-      return fetchWeeklyWeather(parsed.lat, parsed.lon, batch.farmer.location || batch.farmer.farm);
-    }
-    return fetchWeeklyWeather(WEATHER_DEFAULT.lat, WEATHER_DEFAULT.lon, batch.farmer.location || WEATHER_DEFAULT.label);
-  }
-
   const btnRefreshWeather = document.getElementById("btn-refresh-weather");
   if (btnRefreshWeather) {
     btnRefreshWeather.addEventListener("click", () => {
-      fetchWeeklyWeather(activeWeatherLocation.lat, activeWeatherLocation.lon, activeWeatherLocation.label);
-      showToast("Refreshing 7-day farm weather...");
+      fetchWeeklyWeather();
+      showToast("Refreshing 7-day weather for Pari Chowk, Greater Noida...");
     });
   }
 
@@ -1838,7 +1815,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       renderAdvanceBatchList();
       await renderLedgerExplorer();
       await renderSettingsInspector();
-      showToast("Reset to 10-entry Pan-India Agribase demo!");
+      showToast("Reset to 35-item Pan-India Agribase demo!");
     });
   }
 
@@ -1852,7 +1829,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     routeTrace,
     openSettingsModal,
     fetchWeeklyWeather,
-    getState: () => ({ ...state, activeWeatherLocation }),
+    getState: () => ({ ...state, weatherLocation: WEATHER_DEFAULT }),
     showToast
   };
 
@@ -1861,8 +1838,8 @@ document.addEventListener("DOMContentLoaded", async () => {
      ========================================================================== */
   await updateHeaderLedgerPill();
   renderSampleBatches();
-  // Fetch live 7-day weekly weather every time the website is loaded
-  fetchWeeklyWeather(WEATHER_DEFAULT.lat, WEATHER_DEFAULT.lon, WEATHER_DEFAULT.label);
+  // Fetch live 7-day weekly weather for Pari Chowk, Greater Noida every time page loads
+  fetchWeeklyWeather();
 
   const urlParams = new URLSearchParams(window.location.search);
   const paramBatch = urlParams.get("batch");

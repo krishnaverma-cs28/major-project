@@ -15,8 +15,8 @@
   "use strict";
 
   const GENESIS_PREV_HASH = "0x0000000000000000000000000000000000000000000000000000000000000000";
-  const L4_BLOCKS_KEY = "agribase_l4_blocks_v3";
-  const L4_PROFILES_KEY = "agribase_l4_profiles_v3";
+  const L4_BLOCKS_KEY = "agribase_l4_blocks_v4";
+  const L4_PROFILES_KEY = "agribase_l4_profiles_v4";
 
   // In-memory fallback if localStorage is unavailable (e.g., restricted sandbox)
   const memoryFallback = {
