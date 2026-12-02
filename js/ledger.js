@@ -15,8 +15,8 @@
   "use strict";
 
   const GENESIS_PREV_HASH = "0x0000000000000000000000000000000000000000000000000000000000000000";
-  const L4_BLOCKS_KEY = "agritrace_l4_blocks_v5";
-  const L4_PROFILES_KEY = "agritrace_l4_profiles_v5";
+  const L4_BLOCKS_KEY = "agribase_l4_blocks_v3";
+  const L4_PROFILES_KEY = "agribase_l4_profiles_v3";
 
   // In-memory fallback if localStorage is unavailable (e.g., restricted sandbox)
   const memoryFallback = {
@@ -353,9 +353,9 @@
         prevHash: GENESIS_PREV_HASH,
         stagePrevHash: GENESIS_PREV_HASH,
         data: {
-          title: "AgriTrace 360 Genesis Block",
+          title: "Agribase Genesis Block",
           protocol: "SHA-256 Append-Only Provenance Ledger",
-          network: "Browser Client-Side Runtime"
+          network: "Agribase Client-Side Store"
         },
         nonce: 0
       };
@@ -399,9 +399,7 @@
           icon: stageData.icon || "check-circle",
           metrics: stageData.metrics || [],
           notes: stageData.notes || "",
-          certificates: stageData.certificates || [],
-          temperatureC: typeof stageData.temperatureC === "number" ? stageData.temperatureC : null,
-          humidityPct: typeof stageData.humidityPct === "number" ? stageData.humidityPct : null
+          certificates: stageData.certificates || []
         },
         nonce: typeof stageData.nonce === "number" ? stageData.nonce : Math.floor(Math.random() * 1000000)
       };
@@ -460,7 +458,7 @@
     },
 
     /**
-     * Updates non-cryptographic batch display metadata (statusLabel, telemetryHistory, tipCount)
+     * Updates non-cryptographic batch display metadata (statusLabel, stageCount, tipCount)
      * without mutating any sealed blocks in L4.
      */
     updateBatchProfile(batchId, patch) {
@@ -730,6 +728,7 @@
     }
   };
 
+  globalScope.Agribase = LedgerStore;
   globalScope.LedgerStore = LedgerStore;
   globalScope.LedgerEngine = LedgerEngine;
 })(typeof window !== "undefined" ? window : globalThis);

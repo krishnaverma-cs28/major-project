@@ -5,7 +5,7 @@
  * - Responsibilities:
  *     1. Validate          : Validates W2 batch data & stage transition payloads before W3
  *     2. Stage transitions : Advances batches sequentially across supply chain stages via W3
- *     3. Cold-chain alerts : Detects thermal threshold breaches across telemetry & stage logs
+ *     3. Stage integrity   : Verifies supply-chain checkpoint continuity across stages
  *     4. Trace routing     : Routes R2 decoded batch IDs via R4 integrity check to R3 views
  * - Interfaces:
  *     W2 (from Mint wizard) -> W3 (to ledger.js)
@@ -13,24 +13,82 @@
  */
 
 document.addEventListener("DOMContentLoaded", async () => {
-  const DEFAULT_TEMP_MIN = 2.0;
-  const DEFAULT_TEMP_MAX = 8.0;
-
   const STAGE_BLUEPRINTS = [
     { stageIndex: 1, title: "Farm Cultivation & Harvest", icon: "sprout", defaultBadge: "Harvest Verified" },
-    { stageIndex: 2, title: "Packhouse QA & Ozonated Washing", icon: "check-circle", defaultBadge: "QA Pass 100%" },
-    { stageIndex: 3, title: "Smart Cold Storage & IoT Hub", icon: "thermometer", defaultBadge: "Temp Maintained" },
-    { stageIndex: 4, title: "Refrigerated Freight & Transit", icon: "truck", defaultBadge: "Reefer Verified" },
+    { stageIndex: 2, title: "Packhouse QA & Cleaning", icon: "check-circle", defaultBadge: "QA Pass 100%" },
+    { stageIndex: 3, title: "Regional Distribution Hub", icon: "warehouse", defaultBadge: "Hub Inspected" },
+    { stageIndex: 4, title: "Transport & Freight Transit", icon: "truck", defaultBadge: "Transit Verified" },
     { stageIndex: 5, title: "Retail Freshness Shelf (Store)", icon: "store", defaultBadge: "Available on Shelf" }
   ];
 
+  const INDIAN_STATES_LIST = [
+    "Andhra Pradesh", "Arunachal Pradesh", "Assam", "Bihar", "Chhattisgarh", "Goa",
+    "Gujarat", "Haryana", "Himachal Pradesh", "Jharkhand", "Karnataka", "Kerala",
+    "Madhya Pradesh", "Maharashtra", "Manipur", "Meghalaya", "Mizoram", "Nagaland",
+    "Odisha", "Punjab", "Rajasthan", "Sikkim", "Tamil Nadu", "Telangana", "Tripura",
+    "Uttar Pradesh", "Uttarakhand", "West Bengal", "Jammu and Kashmir", "Ladakh",
+    "Puducherry", "Chandigarh", "Delhi"
+  ];
+
+  const CITY_TO_STATE = {
+    mumbai: "Maharashtra", pune: "Maharashtra", nashik: "Maharashtra", nagpur: "Maharashtra", ratnagiri: "Maharashtra",
+    bengaluru: "Karnataka", bangalore: "Karnataka", mysuru: "Karnataka", coorg: "Karnataka", madikeri: "Karnataka", mandya: "Karnataka",
+    chennai: "Tamil Nadu", coimbatore: "Tamil Nadu", ooty: "Tamil Nadu", coonoor: "Tamil Nadu", madurai: "Tamil Nadu", nilgiris: "Tamil Nadu",
+    kochi: "Kerala", idukki: "Kerala", kumily: "Kerala", wayanad: "Kerala", munnar: "Kerala", ernakulam: "Kerala",
+    hyderabad: "Telangana", warangal: "Telangana", guntur: "Andhra Pradesh", vijayawada: "Andhra Pradesh",
+    jaipur: "Rajasthan", bharatpur: "Rajasthan", udaipur: "Rajasthan", jodhpur: "Rajasthan",
+    lucknow: "Uttar Pradesh", agra: "Uttar Pradesh", jhansi: "Uttar Pradesh", kanpur: "Uttar Pradesh", varanasi: "Uttar Pradesh",
+    amritsar: "Punjab", ludhiana: "Punjab", kapurthala: "Punjab", jalandhar: "Punjab",
+    karnal: "Haryana", gurugram: "Haryana", gurgaon: "Haryana", sonipat: "Haryana",
+    kinnaur: "Himachal Pradesh", shimla: "Himachal Pradesh", solan: "Himachal Pradesh", kullu: "Himachal Pradesh",
+    kolkata: "West Bengal", darjeeling: "West Bengal", siliguri: "West Bengal",
+    ahmedabad: "Gujarat", surat: "Gujarat", junagadh: "Gujarat", vadodara: "Gujarat",
+    indore: "Madhya Pradesh", bhopal: "Madhya Pradesh", jorhat: "Assam", guwahati: "Assam", patna: "Bihar", ranchi: "Jharkhand", dehradun: "Uttarakhand"
+  };
+
+  function extractStateCode(locationStr) {
+    const raw = String(locationStr || "").replace(/\([^)]*\)/g, "").replace(/\b\d{6}\b/g, "").trim();
+    const lower = raw.toLowerCase();
+
+    for (const st of INDIAN_STATES_LIST) {
+      if (lower.includes(st.toLowerCase())) {
+        return st.replace(/[^A-Za-z]/g, "").slice(0, 3).toUpperCase();
+      }
+    }
+
+    if (raw.includes(",")) {
+      const lastPart = raw.split(",").pop().trim().replace(/[^A-Za-z]/g, "");
+      if (lastPart.length >= 2) {
+        return lastPart.slice(0, 3).toUpperCase().padEnd(3, "X");
+      }
+    }
+
+    for (const [city, st] of Object.entries(CITY_TO_STATE)) {
+      if (lower.includes(city)) {
+        return st.replace(/[^A-Za-z]/g, "").slice(0, 3).toUpperCase();
+      }
+    }
+
+    const fallback = raw.replace(/[^A-Za-z]/g, "").toUpperCase();
+    return (fallback.slice(0, 3) || "IND").padEnd(3, "X");
+  }
+
+  function generateBatchId(locationStr, harvestDate) {
+    const yearMatch = String(harvestDate || "").match(/^(\d{4})/);
+    const year = yearMatch ? yearMatch[1] : String(new Date().getFullYear());
+    const state3 = extractStateCode(locationStr);
+    const rand4 = Math.floor(1000 + Math.random() * 9000);
+    return `AGRI-${year}-${state3}-${rand4}`;
+  }
+
   // Application State
   const state = {
-    currentBatchId: "AGRI-2026-MNG-9842",
+    currentBatchId: "AGRI-2026-HIM-1041",
     soundEnabled: true,
     activeView: "view-trace",
     scanner: null,
-    currentDirectoryCategory: "ALL"
+    currentDirectoryCategory: "ALL",
+    latestWeather: null
   };
 
   // Bootstrap L4 Ledger Store with initial seed batches if empty
@@ -53,7 +111,6 @@ document.addEventListener("DOMContentLoaded", async () => {
   const sampleBatchesContainer = document.getElementById("sample-batches-container");
   const advanceBatchList = document.getElementById("advance-batch-list");
   const chainStagesContainer = document.getElementById("chain-stages-container");
-  const telemetryChartContainer = document.getElementById("telemetry-chart-container");
   const routeMapContainer = document.getElementById("route-map-container");
 
   // Search & Scan Inputs
@@ -150,17 +207,6 @@ document.addEventListener("DOMContentLoaded", async () => {
       errors.push("Harvest Date must be a valid YYYY-MM-DD date.");
     }
 
-    const tempMin = raw.tempMin !== "" && raw.tempMin !== undefined ? Number(raw.tempMin) : DEFAULT_TEMP_MIN;
-    const tempMax = raw.tempMax !== "" && raw.tempMax !== undefined ? Number(raw.tempMax) : DEFAULT_TEMP_MAX;
-    const coldTemp = raw.coldTemp !== "" && raw.coldTemp !== undefined ? Number(raw.coldTemp) : 4.2;
-
-    if (!Number.isFinite(tempMin) || !Number.isFinite(tempMax) || tempMin >= tempMax || tempMin < -25 || tempMax > 45) {
-      errors.push("Cold-chain safe range must have Min Temp < Max Temp within -25°C to 45°C.");
-    }
-    if (!Number.isFinite(coldTemp) || coldTemp < -30 || coldTemp > 55) {
-      errors.push("Recorded Cold-Chain Temperature must be a valid number between -30°C and 55°C.");
-    }
-
     const mintMode = raw.mintMode === "stage1" ? "stage1" : "complete";
 
     return {
@@ -177,9 +223,6 @@ document.addEventListener("DOMContentLoaded", async () => {
         image: sanitizeText(raw.image) || "assets/images/mango.jpg",
         storeName: sanitizeText(raw.storeName) || "Blinkit Fresh Hub / Reliance Fresh",
         storeLoc: sanitizeText(raw.storeLoc) || "Bandra West, Mumbai 400050",
-        tempMin,
-        tempMax,
-        coldTemp,
         mintMode
       }
     };
@@ -199,17 +242,12 @@ document.addEventListener("DOMContentLoaded", async () => {
     const facility = sanitizeText(rawTransition.facility);
     const location = sanitizeText(rawTransition.location);
     const notes = sanitizeText(rawTransition.notes);
-    const tempRaw = rawTransition.temperatureC;
-    const temperatureC = tempRaw !== "" && tempRaw !== undefined && tempRaw !== null ? Number(tempRaw) : null;
 
     if (facility.length < 2) {
       errors.push("Facility name is required for stage transition.");
     }
     if (location.length < 2) {
       errors.push("Facility location is required for stage transition.");
-    }
-    if (temperatureC !== null && (!Number.isFinite(temperatureC) || temperatureC < -30 || temperatureC > 55)) {
-      errors.push("Stage temperature must be a valid number between -30°C and 55°C.");
     }
 
     return {
@@ -219,86 +257,13 @@ document.addEventListener("DOMContentLoaded", async () => {
         nextStageIndex,
         facility,
         location,
-        temperatureC,
         notes
       }
     };
   }
 
   /* ==========================================================================
-     2. CONTROLLER: COLD-CHAIN ALERTS
-     ========================================================================== */
-  function evaluateColdChain(batch) {
-    const threshold = batch?.temperatureThreshold || { min: DEFAULT_TEMP_MIN, max: DEFAULT_TEMP_MAX, unit: "°C" };
-    const unit = threshold.unit || "°C";
-    const alerts = [];
-    const readings = [];
-
-    if (Array.isArray(batch?.telemetryHistory)) {
-      batch.telemetryHistory.forEach((pt) => {
-        if (typeof pt.temp === "number" && Number.isFinite(pt.temp)) {
-          readings.push(pt.temp);
-          if (pt.temp > threshold.max) {
-            alerts.push({
-              point: pt.time,
-              temp: pt.temp,
-              type: "HIGH",
-              delta: +(pt.temp - threshold.max).toFixed(1),
-              message: `${pt.time}: ${pt.temp}${unit} exceeded max ${threshold.max}${unit} (+${(pt.temp - threshold.max).toFixed(1)}${unit})`
-            });
-          } else if (pt.temp < threshold.min) {
-            alerts.push({
-              point: pt.time,
-              temp: pt.temp,
-              type: "LOW",
-              delta: +(threshold.min - pt.temp).toFixed(1),
-              message: `${pt.time}: ${pt.temp}${unit} dropped below min ${threshold.min}${unit} (-${(threshold.min - pt.temp).toFixed(1)}${unit})`
-            });
-          }
-        }
-      });
-    }
-
-    if (Array.isArray(batch?.stages)) {
-      batch.stages.forEach((s) => {
-        if (typeof s.temperatureC === "number" && Number.isFinite(s.temperatureC)) {
-          const alreadyLogged = alerts.some((a) => Math.abs(a.temp - s.temperatureC) < 0.01);
-          readings.push(s.temperatureC);
-          if (!alreadyLogged) {
-            if (s.temperatureC > threshold.max) {
-              alerts.push({
-                point: `Stage ${s.stageIndex} (${s.title})`,
-                temp: s.temperatureC,
-                type: "HIGH",
-                delta: +(s.temperatureC - threshold.max).toFixed(1),
-                message: `Stage ${s.stageIndex}: ${s.temperatureC}${unit} exceeded max ${threshold.max}${unit}`
-              });
-            } else if (s.temperatureC < threshold.min) {
-              alerts.push({
-                point: `Stage ${s.stageIndex} (${s.title})`,
-                temp: s.temperatureC,
-                type: "LOW",
-                delta: +(threshold.min - s.temperatureC).toFixed(1),
-                message: `Stage ${s.stageIndex}: ${s.temperatureC}${unit} below min ${threshold.min}${unit}`
-              });
-            }
-          }
-        }
-      });
-    }
-
-    return {
-      hasAlert: alerts.length > 0,
-      severity: alerts.length > 0 ? "breach" : "ok",
-      alerts,
-      safeRange: `${threshold.min}${unit} – ${threshold.max}${unit}`,
-      minObserved: readings.length ? Math.min(...readings) : null,
-      maxObserved: readings.length ? Math.max(...readings) : null
-    };
-  }
-
-  /* ==========================================================================
-     3. CONTROLLER: STAGE TRANSITIONS (W3 Append Request to L3 -> L4)
+     2. CONTROLLER: STAGE TRANSITIONS (W3 Append Request to L3 -> L4)
      ========================================================================== */
   function buildStageRecord(stageIndex, v, dates) {
     const bp = STAGE_BLUEPRINTS[stageIndex - 1];
@@ -315,8 +280,6 @@ document.addEventListener("DOMContentLoaded", async () => {
         status: "completed",
         badge: bp.defaultBadge,
         icon: bp.icon,
-        temperatureC: +(Math.min(v.tempMax, Math.max(v.tempMin, v.coldTemp + 1.2))).toFixed(1),
-        humidityPct: 88,
         metrics: [
           { label: "Origin Soil", value: "6.5 Loam Soil", sub: "Tested Indian Loam" },
           { label: "Quality Grade", value: "Grade A+ Certified", sub: "Origin Confirmed" }
@@ -338,8 +301,6 @@ document.addEventListener("DOMContentLoaded", async () => {
         status: "completed",
         badge: bp.defaultBadge,
         icon: bp.icon,
-        temperatureC: +(Math.min(v.tempMax, Math.max(v.tempMin, v.coldTemp + 0.5))).toFixed(1),
-        humidityPct: 89,
         metrics: [
           { label: "Sanitization", value: "Clean Water Wash", sub: "Residue Free" },
           { label: "Pesticide Check", value: "0.00 ppm Pass", sub: "FSSAI Clean" }
@@ -349,29 +310,24 @@ document.addEventListener("DOMContentLoaded", async () => {
       };
     }
     if (stageIndex === 3) {
-      const breached = v.coldTemp > v.tempMax || v.coldTemp < v.tempMin;
       return {
         id: "stage-3",
         stageIndex: 3,
         title: bp.title,
-        facility: "APMC Regional Cold Hub #04",
-        location: `${v.farmLoc} Cold Terminal`,
-        date: dates.coldHubD,
+        facility: "APMC Regional Distribution Hub",
+        location: `${v.farmLoc} Logistics Terminal`,
+        date: dates.hubD,
         time: "18:45 IST",
-        operator: "Cold Hub IoT Node",
+        operator: "APMC Yard Inspector",
         status: "completed",
-        badge: breached ? "Thermal Alert Logged" : bp.defaultBadge,
+        badge: bp.defaultBadge,
         icon: bp.icon,
-        temperatureC: v.coldTemp,
-        humidityPct: 90,
         metrics: [
-          { label: "Chamber Temp", value: `${v.coldTemp}°C`, sub: breached ? `Outside ${v.tempMin}–${v.tempMax}°C` : "Controlled climate" },
-          { label: "Relative Humidity", value: "90% RH", sub: "Moisture lock" }
+          { label: "Lot Handling", value: "Standard Pallet", sub: "Sorted & Dispatched" },
+          { label: "Moisture Check", value: "Optimal Range", sub: "Quality Sealed" }
         ],
-        notes: breached
-          ? `Cold-chain excursion (${v.coldTemp}°C vs ${v.tempMin}–${v.tempMax}°C) flagged by IoT gateway at APMC Regional Cold Hub #04.`
-          : "Stored in temperature-controlled chamber. Zero thermal breaches detected.",
-        certificates: ["NCCD Cold-Chain Compliant"]
+        notes: "Inspected, weighed, and consolidated at regional APMC logistics hub.",
+        certificates: ["AGMARK Lot Checked"]
       };
     }
     if (stageIndex === 4) {
@@ -379,22 +335,20 @@ document.addEventListener("DOMContentLoaded", async () => {
         id: "stage-4",
         stageIndex: 4,
         title: bp.title,
-        facility: "Bharat Cold-Fleet Express",
+        facility: "Bharat Express Agro-Freight",
         location: `Highway Corridor: ${v.farmLoc} to City`,
         date: dates.transitD,
         time: "07:20 IST",
-        operator: "Reefer Fleet Lead",
+        operator: "Freight Fleet Lead",
         status: "completed",
         badge: bp.defaultBadge,
         icon: bp.icon,
-        temperatureC: v.coldTemp,
-        humidityPct: 89,
         metrics: [
-          { label: "Transit Temp", value: `${v.coldTemp}°C`, sub: "Reefer active" },
+          { label: "Dispatch Mode", value: "Insulated Van", sub: "Route tracked" },
           { label: "Tamper Seal", value: "SEAL-INTACT", sub: "Cryptographic lock" }
         ],
-        notes: "Refrigerated express delivery via Bharat Cold-Fleet with tamper seal verified intact.",
-        certificates: ["GPS Reefer Verified"]
+        notes: "Express intercity delivery via Bharat Express Agro-Freight with tamper seal verified intact.",
+        certificates: ["GPS Route Verified"]
       };
     }
     return {
@@ -409,10 +363,8 @@ document.addEventListener("DOMContentLoaded", async () => {
       status: "completed",
       badge: bp.defaultBadge,
       icon: bp.icon,
-      temperatureC: +(Math.min(v.tempMax, Math.max(v.tempMin, v.coldTemp + 0.3))).toFixed(1),
-      humidityPct: 88,
       metrics: [
-        { label: "Display Bay", value: "Fresh Chill Rack", sub: "Store / Dark Store" },
+        { label: "Display Bay", value: "Fresh Harvest Rack", sub: "Store / Dark Store" },
         { label: "Consumer QR", value: "Active on Pack", sub: "Scan to verify" }
       ],
       notes: `Available at ${v.storeName} (${v.storeLoc}) for quick delivery and in-store purchase.`,
@@ -428,11 +380,8 @@ document.addEventListener("DOMContentLoaded", async () => {
       return null;
     }
 
-    const { nextStageIndex, facility, location, temperatureC, notes } = validation.data;
+    const { nextStageIndex, facility, location, notes } = validation.data;
     const bp = STAGE_BLUEPRINTS[nextStageIndex - 1];
-    const threshold = batch.temperatureThreshold || { min: DEFAULT_TEMP_MIN, max: DEFAULT_TEMP_MAX, unit: "°C" };
-    const measuredTemp = temperatureC !== null ? temperatureC : +(((threshold.min + threshold.max) / 2).toFixed(1));
-    const isBreach = measuredTemp > threshold.max || measuredTemp < threshold.min;
     const today = new Date().toISOString().split("T")[0];
     const timeStr = new Date().toTimeString().slice(0, 5) + " UTC";
 
@@ -446,15 +395,13 @@ document.addEventListener("DOMContentLoaded", async () => {
       time: timeStr,
       operator: "Verified Supply Chain Operator",
       status: nextStageIndex === 5 ? "completed" : "active",
-      badge: isBreach ? "Thermal Alert Logged" : bp.defaultBadge,
+      badge: bp.defaultBadge,
       icon: bp.icon,
-      temperatureC: measuredTemp,
-      humidityPct: 89,
       metrics: [
         {
-          label: "Recorded Temp",
-          value: `${measuredTemp}°C`,
-          sub: isBreach ? `Breach (${threshold.min}–${threshold.max}°C)` : `Safe (${threshold.min}–${threshold.max}°C)`
+          label: "Verification",
+          value: "Checkpoint Logged",
+          sub: `Stage ${nextStageIndex} sealed`
         },
         {
           label: "Stage Transition",
@@ -462,29 +409,18 @@ document.addEventListener("DOMContentLoaded", async () => {
           sub: "Parent-hash linked"
         }
       ],
-      notes:
-        notes ||
-        (isBreach
-          ? `Stage ${nextStageIndex} recorded thermal excursion (${measuredTemp}°C) outside ${threshold.min}–${threshold.max}°C.`
-          : `Stage ${nextStageIndex} (${bp.title}) verified at ${facility} and appended to L4 ledger.`),
+      notes: notes || `Stage ${nextStageIndex} (${bp.title}) verified at ${facility} and appended to Agribase L4 ledger.`,
       certificates: ["L4 Append-Only Verified"]
     };
 
     // W3: Append request -> L3 hashes & parent-links -> L4 append
     const appendedBlock = await LedgerEngine.appendStageBlock(batch.id, stagePayload);
 
-    // Update non-block telemetry & status profile
-    const updatedTelemetry = (batch.telemetryHistory || []).concat({
-      time: bp.title.split(" ")[0] + " S" + nextStageIndex,
-      temp: measuredTemp,
-      humidity: 89
-    });
     const isComplete = nextStageIndex >= 5;
     LedgerEngine.updateBatchProfile(batch.id, {
       stageCount: nextStageIndex,
       status: isComplete ? "retail" : "transit",
-      statusLabel: isComplete ? "Available on Shelf" : `In Transit (Stage ${nextStageIndex}/5)`,
-      telemetryHistory: updatedTelemetry
+      statusLabel: isComplete ? "Available on Shelf" : `In Transit (Stage ${nextStageIndex}/5)`
     });
 
     playBlockSound();
@@ -492,11 +428,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     renderAdvanceBatchList();
     renderSampleBatches();
 
-    if (isBreach) {
-      showToast(`Block #${appendedBlock.index} appended — Cold-Chain Alert: ${measuredTemp}°C exceeds safe range!`, "alert");
-    } else {
-      showToast(`Stage ${nextStageIndex}/5 transitioned & sealed as Block #${appendedBlock.index}!`);
-    }
+    showToast(`Stage ${nextStageIndex}/5 transitioned & sealed as Block #${appendedBlock.index}!`);
 
     await routeTrace(batch.id, { view: "view-trace", scroll: true });
     return appendedBlock;
@@ -519,8 +451,6 @@ document.addEventListener("DOMContentLoaded", async () => {
 
     // R4: Chain integrity check (Recompute and compare in L3)
     const integrity = await LedgerEngine.verifyBatchChain(found);
-    // Cold-chain alert evaluation in L2
-    const coldChain = evaluateColdChain(found);
 
     // R3: Deliver trace results to L1 views
     const resultsContainer = document.getElementById("trace-results-container");
@@ -534,16 +464,16 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
 
     renderIntegrityBanner(integrity);
-    renderColdChainAlertBanner(coldChain);
     renderProduceHero(found, integrity);
     renderStepper(found);
     renderChainTimeline(found);
-    renderTelemetryChart(found, coldChain);
     renderRouteMap(found);
     renderFarmerStory(found);
     renderPrintableLabel(found);
     renderSampleBatches();
     updateHeaderLedgerPill();
+    fetchWeeklyWeatherForBatch(found);
+    document.dispatchEvent(new CustomEvent("agritrace:batch-traced", { detail: { batch: found, integrity } }));
 
     if (options.view) {
       switchView(options.view);
@@ -592,8 +522,8 @@ document.addEventListener("DOMContentLoaded", async () => {
   async function updateHeaderLedgerPill() {
     const syncText = document.getElementById("ledger-sync-text");
     if (!syncText) return;
-    const blocks = LedgerEngine.getAllBlocks();
-    syncText.textContent = `L4 Ledger Synced • ${blocks.length} Blocks`;
+    const batches = LedgerEngine.getAllBatches();
+    syncText.textContent = `Agribase • ${batches.length} Batches`;
   }
 
   /* ==========================================================================
@@ -641,12 +571,23 @@ document.addEventListener("DOMContentLoaded", async () => {
      R1 / R2 QR Scanner & Manual Search Bindings
      ========================================================================== */
   btnOpenCameraScanner.addEventListener("click", async () => {
+    const camStatus = document.getElementById("scanner-camera-status");
+    if (camStatus) {
+      camStatus.textContent = "Starting camera — point at any batch QR label...";
+      camStatus.style.color = "";
+    }
     modalCameraScanner.classList.add("open");
     try {
       const video = document.getElementById("scanner-video");
       await state.scanner.startCamera(video);
+      if (camStatus) camStatus.textContent = "Live camera active — hold QR code steady inside frame.";
     } catch (err) {
-      showToast(err.message || "Could not access webcam camera.", "alert");
+      const msg = err.message || "Could not access webcam camera.";
+      if (camStatus) {
+        camStatus.textContent = `Camera unavailable (${msg}). Use Upload QR Image Instead.`;
+        camStatus.style.color = "#dc2626";
+      }
+      showToast(msg, "alert");
     }
   });
 
@@ -657,6 +598,14 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   btnCloseScannerModal.addEventListener("click", closeScannerModal);
   btnModalStopCamera.addEventListener("click", closeScannerModal);
+
+  const btnModalUploadQr = document.getElementById("btn-modal-upload-qr");
+  if (btnModalUploadQr) {
+    btnModalUploadQr.addEventListener("click", () => {
+      closeScannerModal();
+      qrFileInput.click();
+    });
+  }
 
   btnUploadQrImage.addEventListener("click", () => {
     qrFileInput.click();
@@ -678,7 +627,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   btnSubmitSearch.addEventListener("click", () => {
     const val = searchInput.value.trim();
     if (!val) {
-      showToast("Please enter a Batch ID (e.g. AGRI-2026-MNG-9842) or scan a QR tag", "alert");
+      showToast("Please enter a Batch ID (e.g. AGRI-2026-HIM-1041) or scan a QR tag", "alert");
       return;
     }
     routeTrace(val, { source: "search" });
@@ -699,14 +648,13 @@ document.addEventListener("DOMContentLoaded", async () => {
     sampleBatchesContainer.innerHTML = "";
 
     batches.slice(0, 4).forEach((batch) => {
-      const cold = evaluateColdChain(batch);
       const card = document.createElement("div");
       card.className = `sample-batch-card ${batch.id === state.currentBatchId ? "active-selected" : ""}`;
       card.innerHTML = `
         <img class="sample-batch-thumb" src="${batch.image}" alt="${batch.name}">
         <div class="sample-batch-info">
           <h4>${batch.name}</h4>
-          <p>${batch.id} ${cold.hasAlert ? '• <span style="color: var(--amber-400);">Cold-Chain Alert</span>' : ""}</p>
+          <p>${batch.id}</p>
         </div>
         <div class="sample-batch-scan-tag">
           <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
@@ -725,7 +673,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   }
 
   /* ==========================================================================
-     R3 Rendering: Integrity Banner, Cold-Chain Alert Banner, Hero, Stepper, Timeline
+     R3 Rendering: Integrity Banner, Hero, Stepper, Timeline
      ========================================================================== */
   function renderIntegrityBanner(integrity) {
     const el = document.getElementById("trace-integrity-banner");
@@ -741,8 +689,8 @@ document.addEventListener("DOMContentLoaded", async () => {
           </svg>
         </div>
         <div class="banner-body">
-          <strong>L3 Chain Verification Passed (Recompute &amp; Compare)</strong>
-          <span>${integrity.verifiedCount}/${integrity.blockCount} blocks verified in L4 append-only store • SHA-256 &amp; parent-hash linkage intact • Merkle: <code class="mono-hash" style="padding: 1px 6px;">${integrity.merkleRoot.slice(0, 14)}...</code></span>
+          <strong>Verified Authentic • Chain Intact</strong>
+          <span>${integrity.verifiedCount} of ${integrity.blockCount} supply-chain checkpoints verified <button type="button" class="inline-link-btn" onclick="window.AgriController.openSettingsModal('blocks')">View hashes in Settings</button></span>
         </div>
       `;
     } else {
@@ -758,41 +706,6 @@ document.addEventListener("DOMContentLoaded", async () => {
         <div class="banner-body">
           <strong>L3 Tamper Detected — Chain Integrity Check Failed</strong>
           <span>${integrity.reason}</span>
-        </div>
-      `;
-    }
-  }
-
-  function renderColdChainAlertBanner(coldChain) {
-    const el = document.getElementById("cold-chain-alert-banner");
-    if (!el) return;
-
-    if (!coldChain.hasAlert) {
-      el.className = "status-alert-banner banner-info";
-      el.innerHTML = `
-        <div class="banner-icon">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
-            <path d="M14 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26a4.5 4.5 0 1 0 5 0z"></path>
-          </svg>
-        </div>
-        <div class="banner-body">
-          <strong>Cold-Chain Compliant (No Thermal Alerts)</strong>
-          <span>All sensor readings stayed within safe envelope ${coldChain.safeRange}${coldChain.minObserved !== null ? ` (Observed: ${coldChain.minObserved}°C – ${coldChain.maxObserved}°C)` : ""}.</span>
-        </div>
-      `;
-    } else {
-      el.className = "status-alert-banner banner-warn";
-      el.innerHTML = `
-        <div class="banner-icon">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">
-            <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
-            <line x1="12" y1="9" x2="12" y2="13"></line>
-            <line x1="12" y1="17" x2="12.01" y2="17"></line>
-          </svg>
-        </div>
-        <div class="banner-body">
-          <strong>Cold-Chain Alert: ${coldChain.alerts.length} Thermal Excursion(s) Detected</strong>
-          <span>Safe envelope ${coldChain.safeRange} • ${coldChain.alerts.map((a) => a.message).join(" | ")}</span>
         </div>
       `;
     }
@@ -966,17 +879,8 @@ document.addEventListener("DOMContentLoaded", async () => {
         </p>
 
         <div class="stage-block-footer">
-          <div class="block-links" style="flex-wrap: wrap;">
-            <span style="color: var(--text-muted); font-size: 0.74rem; font-weight: 700;">h(block):</span>
-            <span class="mono-hash" title="${stage.blockHash || ""}">${stage.blockHash ? stage.blockHash.slice(0, 16) + "..." + stage.blockHash.slice(-6) : "Pending"}</span>
-            <span style="color: var(--text-muted); font-size: 0.74rem; font-weight: 700; margin-left: 6px;">prev:</span>
-            <span class="mono-hash" style="color: var(--text-secondary); background: var(--bg-subtle); border-color: var(--border-subtle);" title="${stage.prevHash || ""}">${stage.prevHash ? stage.prevHash.slice(0, 12) + "..." : "0x000..."}</span>
-            <button class="copy-icon-btn" onclick="if(navigator.clipboard) navigator.clipboard.writeText('${stage.blockHash}'); showToast('Block hash copied!');" title="Copy Full Hash">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
-                <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
-              </svg>
-            </button>
+          <div class="block-links">
+            <span class="stage-badge badge-completed" style="text-transform: none;">Checkpoint #${stage.stageIndex} Sealed</span>
           </div>
 
           <div class="block-links">
@@ -1015,71 +919,8 @@ document.addEventListener("DOMContentLoaded", async () => {
   }
 
   /* ==========================================================================
-     Interactive Cold-Chain Telemetry Chart & Route Map
+     Interactive Supply Route Map
      ========================================================================== */
-  function renderTelemetryChart(batch) {
-    if (!telemetryChartContainer) return;
-    const data = batch.telemetryHistory || [];
-    if (data.length === 0) {
-      telemetryChartContainer.innerHTML = `<div style="padding: 20px; color: var(--text-muted);">No telemetry points recorded.</div>`;
-      return;
-    }
-
-    const threshold = batch.temperatureThreshold || { min: DEFAULT_TEMP_MIN, max: DEFAULT_TEMP_MAX };
-    const width = 560;
-    const height = 180;
-    const padding = 32;
-
-    const temps = data.map((d) => d.temp);
-    const minTemp = Math.min(...temps, threshold.min) - 1.5;
-    const maxTemp = Math.max(...temps, threshold.max) + 1.5;
-
-    const getX = (idx) => (data.length === 1 ? width / 2 : padding + (idx / (data.length - 1)) * (width - padding * 2));
-    const getY = (val) => height - padding - ((val - minTemp) / (maxTemp - minTemp)) * (height - padding * 2);
-
-    const thresholdMinY = getY(threshold.min);
-    const thresholdMaxY = getY(threshold.max);
-    const thresholdHeight = Math.abs(thresholdMinY - thresholdMaxY);
-    const thresholdTop = Math.min(thresholdMinY, thresholdMaxY);
-
-    const points = data.map((d, i) => `${getX(i)},${getY(d.temp)}`).join(" ");
-    const areaPoints = `${getX(0)},${height - padding} ` + points + ` ${getX(data.length - 1)},${height - padding}`;
-
-    telemetryChartContainer.innerHTML = `
-      <svg viewBox="0 0 ${width} ${height}" style="width: 100%; height: 100%;" preserveAspectRatio="none">
-        <defs>
-          <linearGradient id="telemetryGrad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stop-color="#0284c7" stop-opacity="0.22"/>
-            <stop offset="100%" stop-color="#0284c7" stop-opacity="0.02"/>
-          </linearGradient>
-        </defs>
-
-        <rect x="${padding}" y="${thresholdTop}" width="${width - padding * 2}" height="${thresholdHeight}" fill="rgba(16, 185, 129, 0.1)" stroke="var(--emerald-400)" stroke-opacity="0.45" stroke-dasharray="4 4" rx="4"/>
-        <text x="${width - padding - 8}" y="${Math.max(14, thresholdTop + 13)}" fill="var(--emerald-400)" font-size="10" text-anchor="end" font-weight="700">Safe Range: ${threshold.min}°C – ${threshold.max}°C</text>
-
-        <line x1="${padding}" y1="${height - padding}" x2="${width - padding}" y2="${height - padding}" stroke="var(--border-subtle)" stroke-width="1"/>
-        <line x1="${padding}" y1="${padding}" x2="${width - padding}" y2="${padding}" stroke="var(--border-subtle)" stroke-width="1"/>
-
-        ${data.length > 1 ? `<polygon points="${areaPoints}" fill="url(#telemetryGrad)"/>` : ""}
-        ${data.length > 1 ? `<polyline points="${points}" fill="none" stroke="var(--cyan-400)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>` : ""}
-
-        ${data
-          .map((d, i) => {
-            const isOut = d.temp > threshold.max || d.temp < threshold.min;
-            const strokeColor = isOut ? "#ef4444" : "var(--cyan-400)";
-            const fillColor = isOut ? "#fecaca" : "#ffffff";
-            return `
-              <circle cx="${getX(i)}" cy="${getY(d.temp)}" r="${isOut ? 5.5 : 4}" fill="${fillColor}" stroke="${strokeColor}" stroke-width="2.2">
-                <title>${d.time}: ${d.temp}°C, ${d.humidity}% RH${isOut ? " (ALERT)" : ""}</title>
-              </circle>
-              <text x="${getX(i)}" y="${getY(d.temp) - 9}" fill="${isOut ? "#ef4444" : "var(--text-main)"}" font-size="9" text-anchor="middle" font-weight="700">${d.temp}°C</text>
-              <text x="${getX(i)}" y="${height - 10}" fill="var(--text-muted)" font-size="9" text-anchor="middle">${String(d.time).split(" ")[0]}</text>
-            `;
-          })
-          .join("")}
-      </svg>
-    `;
-  }
 
   function renderRouteMap(batch) {
     if (!routeMapContainer) return;
@@ -1148,9 +989,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     document.getElementById("label-expiry-date").textContent = batch.expiryDate;
     document.getElementById("label-quality-grade").textContent = batch.grade || "Grade A+";
     document.getElementById("label-temp-range").textContent = batch.statusLabel || "Available in Store";
-
-    const latestStage = (batch.stages || []).filter((s) => s.blockHash && s.blockHash.startsWith("0x")).slice(-1)[0];
-    document.getElementById("label-mini-hash").textContent = latestStage ? latestStage.blockHash.slice(0, 16) + "..." : "0xVerified";
+    document.getElementById("label-mini-hash").textContent = "SHA-256 Chain Sealed";
 
     const labelQrContainer = document.getElementById("printable-qr-code-canvas");
     labelQrContainer.innerHTML = "";
@@ -1178,13 +1017,24 @@ document.addEventListener("DOMContentLoaded", async () => {
   btnTriggerPrint.addEventListener("click", () => window.print());
 
   btnDownloadQrPng.addEventListener("click", () => {
-    const canvas = document.querySelector("#printable-qr-code-canvas canvas") || document.querySelector("#printable-qr-code-canvas img");
-    if (canvas) {
+    const srcEl = document.querySelector("#printable-qr-code-canvas canvas") || document.querySelector("#printable-qr-code-canvas img");
+    if (srcEl) {
+      const exportSize = 320;
+      const pad = 24;
+      const outCanvas = document.createElement("canvas");
+      outCanvas.width = exportSize;
+      outCanvas.height = exportSize;
+      const ctx = outCanvas.getContext("2d");
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, exportSize, exportSize);
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(srcEl, pad, pad, exportSize - pad * 2, exportSize - pad * 2);
+
       const link = document.createElement("a");
       link.download = `QR-LABEL-${state.currentBatchId}.png`;
-      link.href = canvas.src || canvas.toDataURL("image/png");
+      link.href = outCanvas.toDataURL("image/png");
       link.click();
-      showToast("QR code downloaded!");
+      showToast("High-res scannable QR code downloaded!");
     }
   });
 
@@ -1253,13 +1103,14 @@ document.addEventListener("DOMContentLoaded", async () => {
         b.id.toLowerCase().includes(q) ||
         b.category.toLowerCase().includes(q) ||
         b.farmer.farm.toLowerCase().includes(q) ||
-        b.farmer.location.toLowerCase().includes(q)
+        b.farmer.location.toLowerCase().includes(q) ||
+        (b.region && b.region.toLowerCase().includes(q))
       );
     });
 
     const countBadge = document.getElementById("directory-count-badge");
     if (countBadge) {
-      countBadge.textContent = `Showing ${filtered.length} of ${batches.length} Batches`;
+      countBadge.textContent = `Showing ${filtered.length} of ${batches.length} Agribase Entries`;
     }
 
     if (filtered.length === 0) {
@@ -1272,7 +1123,6 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
 
     filtered.forEach((batch) => {
-      const cold = evaluateColdChain(batch);
       const row = document.createElement("div");
       row.className = "directory-row-item";
       row.innerHTML = `
@@ -1280,7 +1130,7 @@ document.addEventListener("DOMContentLoaded", async () => {
           <img src="${batch.image}" alt="${batch.name}" class="dir-produce-thumb">
           <div class="dir-produce-text">
             <h4>${batch.name}</h4>
-            <p>${batch.variety} • <span class="cert-tag" style="font-size: 0.65rem; padding: 2px 6px;">${batch.category}</span></p>
+            <p>${batch.variety} • <span class="cert-tag" style="font-size: 0.65rem; padding: 2px 6px;">${batch.category}</span>${batch.region ? ` <span class="stage-badge badge-pending" style="font-size: 0.62rem; padding: 1px 6px;">${batch.region}</span>` : ""}</p>
           </div>
         </div>
 
@@ -1309,8 +1159,8 @@ document.addEventListener("DOMContentLoaded", async () => {
             <span class="pulse-dot" style="width: 6px; height: 6px; ${batch.status !== "retail" ? "background: var(--amber-400); box-shadow: 0 0 6px var(--amber-400);" : ""}"></span>
             ${batch.statusLabel}
           </span>
-          <span style="font-size: 0.7rem; color: ${cold.hasAlert ? "var(--amber-400)" : "var(--emerald-400)"}; font-weight: 600;">
-            ${cold.hasAlert ? `Thermal Alert (${cold.alerts.length})` : `Cold Chain OK (${cold.safeRange})`}
+          <span style="font-size: 0.7rem; color: var(--emerald-400); font-weight: 600;">
+            ${batch.stages.length}/5 Checkpoints Verified
           </span>
         </div>
 
@@ -1377,10 +1227,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       category: "Vegetables & Tubers",
       image: "assets/images/strawberry.jpg",
       storeName: "Blinkit Fresh Hub — Powai",
-      storeLoc: "Hiranandani Gardens, Powai, Mumbai",
-      tempMin: "2.0",
-      tempMax: "8.0",
-      coldTemp: "4.4"
+      storeLoc: "Hiranandani Gardens, Powai, Mumbai"
     },
     {
       farm: "Sutlej Valley High-Altitude Orchards",
@@ -1391,10 +1238,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       category: "Fruits",
       image: "assets/images/mango.jpg",
       storeName: "Modern Bazaar Fresh",
-      storeLoc: "Vasant Vihar, New Delhi 110057",
-      tempMin: "1.0",
-      tempMax: "6.0",
-      coldTemp: "3.2"
+      storeLoc: "Vasant Vihar, New Delhi 110057"
     },
     {
       farm: "Nilgiri Agro Hydroponic Greens",
@@ -1405,10 +1249,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       category: "Vegetables & Tubers",
       image: "assets/images/lettuce.jpg",
       storeName: "Swiggy Instamart — Koramangala",
-      storeLoc: "4th Block, Koramangala, Bengaluru",
-      tempMin: "1.5",
-      tempMax: "5.5",
-      coldTemp: "3.8"
+      storeLoc: "4th Block, Koramangala, Bengaluru"
     }
   ];
 
@@ -1428,9 +1269,6 @@ document.addEventListener("DOMContentLoaded", async () => {
       document.getElementById("form-image-preset").value = preset.image;
       document.getElementById("form-store-name").value = preset.storeName;
       document.getElementById("form-store-loc").value = preset.storeLoc;
-      if (document.getElementById("form-temp-min")) document.getElementById("form-temp-min").value = preset.tempMin;
-      if (document.getElementById("form-temp-max")) document.getElementById("form-temp-max").value = preset.tempMax;
-      if (document.getElementById("form-cold-temp")) document.getElementById("form-cold-temp").value = preset.coldTemp;
 
       playBlockSound();
       showToast(`Autofilled "${preset.name}" — ready to validate & mint!`);
@@ -1453,9 +1291,6 @@ document.addEventListener("DOMContentLoaded", async () => {
         image: document.getElementById("form-image-preset")?.value,
         storeName: document.getElementById("form-store-name")?.value,
         storeLoc: document.getElementById("form-store-loc")?.value,
-        tempMin: document.getElementById("form-temp-min")?.value,
-        tempMax: document.getElementById("form-temp-max")?.value,
-        coldTemp: document.getElementById("form-cold-temp")?.value,
         mintMode: document.getElementById("form-mint-mode")?.value
       });
 
@@ -1465,15 +1300,13 @@ document.addEventListener("DOMContentLoaded", async () => {
       }
 
       const v = validation.data;
-      const randomSuffix = Math.floor(1000 + Math.random() * 9000);
-      const codePrefix = v.name.replace(/[^a-zA-Z]/g, "").slice(0, 3).toUpperCase() || "CRV";
-      const batchId = `AGRI-2026-${codePrefix}-${randomSuffix}`;
+      const batchId = generateBatchId(v.farmLoc, v.harvestDate);
       const today = new Date().toISOString().split("T")[0];
 
       const harvestD = new Date(v.harvestDate);
       const dates = {
         packhouseD: new Date(harvestD.getTime() + 1 * 86400000).toISOString().split("T")[0],
-        coldHubD: new Date(harvestD.getTime() + 2 * 86400000).toISOString().split("T")[0],
+        hubD: new Date(harvestD.getTime() + 2 * 86400000).toISOString().split("T")[0],
         transitD: new Date(harvestD.getTime() + 2.5 * 86400000).toISOString().split("T")[0],
         storeD: today
       };
@@ -1484,17 +1317,12 @@ document.addEventListener("DOMContentLoaded", async () => {
         stagesToMint.push(buildStageRecord(i, v, dates));
       }
 
-      const telemetryHistory = stagesToMint.map((s) => ({
-        time: s.title.split(" ")[0],
-        temp: s.temperatureC,
-        humidity: s.humidityPct || 88
-      }));
-
       const newProfile = {
         id: batchId,
         name: v.name,
         variety: v.variety,
         category: v.category,
+        region: "Pan-India",
         grade: "Grade A+ Certified Organic",
         badge: stageCountToMint === 5 ? "In-Store Verified Produce" : "Harvested (Stage 1/5)",
         image: v.image,
@@ -1503,23 +1331,21 @@ document.addEventListener("DOMContentLoaded", async () => {
         trustScore: 99.9,
         harvestDate: v.harvestDate,
         expiryDate: new Date(Date.now() + 12 * 86400000).toISOString().split("T")[0],
-        packaging: "Compostable Certified Punnet",
-        carbonSavings: "-22% CO₂ vs Global Supply Average",
+        packaging: "Food-Grade Eco Pack",
+        carbonSavings: "-22% CO₂ vs National Avg",
         waterSaved: "340 Liters",
-        temperatureThreshold: { min: v.tempMin, max: v.tempMax, unit: "°C" },
-        telemetryHistory,
         farmer: {
           name: v.farmer,
           role: "Lead Grower & Agronomist",
           farm: v.farm,
           location: v.farmLoc,
-          coordinates: "51.5074° N, 0.1278° W",
+          coordinates: "20.5937° N, 78.9629° E",
           experience: "Certified Organic Agriculturist",
           quote: `Sustainably cultivated and hand-picked with care at ${v.farm}.`,
           tipCount: 1
         },
         specs: {
-          weightPerUnit: "Standard Retail Punnet",
+          weightPerUnit: "Standard Retail Pack",
           pesticideDetection: "0.00 ppm Organic Pass",
           ripenessWindow: "Peak Freshness"
         },
@@ -1529,16 +1355,13 @@ document.addEventListener("DOMContentLoaded", async () => {
 
       // W3: Append request -> L3 SHA-256 hashing & parent-hash linking -> L4 append-only store
       const mintedBatch = await LedgerEngine.mintBatch(newProfile, stagesToMint);
-      const cold = evaluateColdChain(mintedBatch);
 
       playBlockSound();
-      if (cold.hasAlert) {
-        showToast(`Minted ${mintedBatch.id} (${stageCountToMint} block(s)) — Cold-Chain Alert detected!`, "alert");
-      } else {
-        showToast(`Minted ${mintedBatch.id} (${stageCountToMint} block(s) sealed in L4 ledger)!`);
-      }
+      showToast(`Minted ${mintedBatch.id} (${stageCountToMint} block(s) sealed in Agribase)!`);
 
       renderAdvanceBatchList();
+      renderSampleBatches();
+      renderDirectoryBatches();
       await routeTrace(mintedBatch.id, { source: "mint-wizard", view: "view-trace", scroll: true });
 
       setTimeout(() => {
@@ -1559,7 +1382,6 @@ document.addEventListener("DOMContentLoaded", async () => {
       const stageCount = batch.stages.length;
       const isComplete = stageCount >= 5;
       const nextBlueprint = !isComplete ? STAGE_BLUEPRINTS[stageCount] : null;
-      const cold = evaluateColdChain(batch);
 
       const card = document.createElement("div");
       card.className = "glass-panel";
@@ -1577,7 +1399,6 @@ document.addEventListener("DOMContentLoaded", async () => {
               <div style="font-weight: 700; font-size: 1.05rem;">${batch.name}</div>
               <div style="font-size: 0.8rem; color: var(--text-secondary);">
                 ${batch.farmer.farm} • <strong style="color: ${isComplete ? "var(--emerald-400)" : "var(--amber-400)"};">${batch.statusLabel}</strong>
-                ${cold.hasAlert ? ' • <span style="color: #dc2626; font-weight: 700;">Cold-Chain Alert</span>' : ""}
               </div>
             </div>
           </div>
@@ -1602,7 +1423,6 @@ document.addEventListener("DOMContentLoaded", async () => {
             <div class="transition-inputs-grid">
               <input type="text" class="form-control" data-field="facility" placeholder="Facility Name" value="${nextBlueprint.stageIndex === 5 ? "Blinkit Fresh Hub / Reliance Fresh" : `${batch.farmer.farm} Logistics Partner`}">
               <input type="text" class="form-control" data-field="location" placeholder="Location" value="${nextBlueprint.stageIndex === 5 ? "Indiranagar, Bengaluru" : batch.farmer.location}">
-              <input type="number" step="0.1" class="form-control" data-field="temp" placeholder="Temp °C" value="${batch.temperatureThreshold ? ((batch.temperatureThreshold.min + batch.temperatureThreshold.max) / 2).toFixed(1) : "5.0"}">
               <button type="button" class="btn-primary" style="padding: 9px 14px; font-size: 0.82rem; white-space: nowrap;" data-advance-id="${batch.id}">
                 Append Stage ${nextBlueprint.stageIndex} Block
               </button>
@@ -1626,8 +1446,7 @@ document.addEventListener("DOMContentLoaded", async () => {
           const box = advanceBtn.closest(".stage-transition-box");
           const facility = box.querySelector('[data-field="facility"]').value;
           const location = box.querySelector('[data-field="location"]').value;
-          const temperatureC = box.querySelector('[data-field="temp"]').value;
-          await advanceBatchStage(batch.id, { facility, location, temperatureC });
+          await advanceBatchStage(batch.id, { facility, location });
         });
       }
 
@@ -1663,7 +1482,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
     const merkleEl = document.getElementById("ledger-merkle-root");
     if (merkleEl && report.merkleRoot) {
-      merkleEl.textContent = `${report.merkleRoot.slice(0, 10)}...${report.merkleRoot.slice(-4)}`;
+      merkleEl.textContent = "SHA-256 Sealed";
       merkleEl.title = report.merkleRoot;
     }
 
@@ -1673,7 +1492,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       const batch = batchesById[blk.batchId];
       const blockCard = document.createElement("div");
       blockCard.className = "glass-panel";
-      blockCard.style.padding = "18px";
+      blockCard.style.padding = "16px";
       blockCard.style.borderLeft = check.valid
         ? isGenesis
           ? "4px solid var(--cyan-400)"
@@ -1681,37 +1500,27 @@ document.addEventListener("DOMContentLoaded", async () => {
         : "4px solid #ef4444";
 
       blockCard.innerHTML = `
-        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 8px;">
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 6px;">
           <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
             <span class="stage-badge ${isGenesis ? "badge-active" : "badge-completed"}">
-              ${isGenesis ? "Block 0 • Genesis" : `Block ${blk.index} • Stage ${blk.stageIndex}`}
+              ${isGenesis ? "Genesis Record" : `Checkpoint #${blk.index} • Stage ${blk.stageIndex}`}
             </span>
-            <span style="font-weight: 700; font-size: 1.02rem;">
+            <span style="font-weight: 700; font-size: 1rem;">
               ${isGenesis ? blk.data.title : batch ? batch.name : blk.batchId}
             </span>
             ${!isGenesis ? `<span style="font-family: var(--font-mono); font-size: 0.78rem; color: var(--amber-400);">${blk.batchId}</span>` : ""}
           </div>
           <div style="display: flex; align-items: center; gap: 8px;">
             <span class="stage-badge ${check.valid ? "badge-completed" : "badge-danger"}">
-              ${check.valid ? "Recompute &amp; Compare: Valid" : "TAMPER DETECTED"}
+              ${check.valid ? "Verified ✓" : "TAMPER DETECTED"}
             </span>
             <span style="font-size: 0.78rem; color: var(--text-muted);">${blk.data?.date || blk.timestamp.slice(0, 10)}</span>
           </div>
         </div>
 
-        <div style="font-size: 0.85rem; color: var(--text-secondary); margin-bottom: 10px;">
-          ${isGenesis ? `${blk.data.protocol} (${blk.data.network})` : `${blk.data.title} • Facility: <strong>${blk.data.facility}</strong>`}
-        </div>
-
-        <div style="display: flex; flex-direction: column; gap: 6px; font-size: 0.78rem;">
-          <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-            <span style="color: var(--text-muted); font-weight: 700;">h = SHA256(B${blk.index}):</span>
-            <span class="mono-hash">${blk.hash}</span>
-          </div>
-          <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-            <span style="color: var(--text-muted); font-weight: 700;">prev = ${isGenesis ? "0x000... (Genesis)" : `h(B${blk.index - 1})`}:</span>
-            <span class="mono-hash" style="color: var(--text-secondary); background: var(--bg-subtle); border-color: var(--border-subtle);">${blk.prevHash}</span>
-          </div>
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 0.84rem; color: var(--text-secondary);">
+          <span>${isGenesis ? `${blk.data.protocol}` : `${blk.data.title} • <strong>${blk.data.facility}</strong>`}</span>
+          <button type="button" class="inline-link-btn" onclick="window.AgriController.openSettingsModal('blocks')">Inspect Hash in Settings</button>
         </div>
       `;
 
@@ -1719,13 +1528,332 @@ document.addEventListener("DOMContentLoaded", async () => {
     });
   }
 
-  // Expose Controller API for automated verification
+  /* ==========================================================================
+     Weekly Weather Report (Fetched live every page load via Open-Meteo)
+     ========================================================================== */
+  const WEATHER_DEFAULT = { lat: 31.5892, lon: 78.475, label: "Kinnaur, Himachal Pradesh" };
+  let activeWeatherLocation = { ...WEATHER_DEFAULT };
+
+  function parseFarmCoords(coordStr) {
+    if (!coordStr || typeof coordStr !== "string") return null;
+    const match = coordStr.match(/([\d.]+)\s*°?\s*([NS])?,\s*([\d.]+)\s*°?\s*([EW])?/i);
+    if (!match) return null;
+    let lat = parseFloat(match[1]);
+    let lon = parseFloat(match[3]);
+    if (match[2] && match[2].toUpperCase() === "S") lat = -lat;
+    if (match[4] && match[4].toUpperCase() === "W") lon = -lon;
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
+    return { lat, lon };
+  }
+
+  function decodeWmoWeather(code) {
+    if (code === 0) return { icon: "☀️", label: "Sunny" };
+    if (code <= 3) return { icon: "⛅", label: "Partly Cloudy" };
+    if (code === 45 || code === 48) return { icon: "🌫️", label: "Misty" };
+    if (code >= 51 && code <= 67) return { icon: "🌦️", label: "Light Rain" };
+    if (code >= 71 && code <= 77) return { icon: "❄️", label: "Frost/Snow" };
+    if (code >= 80 && code <= 82) return { icon: "🌧️", label: "Showers" };
+    if (code >= 95) return { icon: "⛈️", label: "Thunder" };
+    return { icon: "🌤️", label: "Clear" };
+  }
+
+  function buildOfflineWeeklyEstimate() {
+    const days = [];
+    const base = new Date();
+    const patterns = [
+      { code: 0, max: 32, min: 22, rain: 5 },
+      { code: 1, max: 31, min: 21, rain: 10 },
+      { code: 2, max: 30, min: 21, rain: 20 },
+      { code: 0, max: 32, min: 22, rain: 5 },
+      { code: 61, max: 29, min: 20, rain: 45 },
+      { code: 1, max: 31, min: 21, rain: 15 },
+      { code: 0, max: 33, min: 22, rain: 5 }
+    ];
+    for (let i = 0; i < 7; i++) {
+      const d = new Date(base.getTime() + i * 86400000);
+      const p = patterns[i];
+      days.push({
+        date: d.toISOString().split("T")[0],
+        code: p.code,
+        max: p.max,
+        min: p.min,
+        rain: p.rain
+      });
+    }
+    return days;
+  }
+
+  function renderWeeklyWeather(days, locationLabel, isLive) {
+    const grid = document.getElementById("weekly-weather-grid");
+    const titleEl = document.getElementById("weather-location-title");
+    const subEl = document.getElementById("weather-status-subtitle");
+    const badgeEl = document.getElementById("weather-source-badge");
+    if (!grid) return;
+
+    if (titleEl) titleEl.textContent = `7-Day Farm Weather • ${locationLabel}`;
+    const nowTime = new Date().toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: true });
+    if (subEl) {
+      subEl.textContent = isLive
+        ? `Live 7-day agricultural forecast • Updated ${nowTime} IST`
+        : `Offline regional estimate (network unavailable) • ${nowTime}`;
+    }
+    if (badgeEl) {
+      badgeEl.textContent = isLive ? "Live Forecast" : "Offline Mode";
+      badgeEl.className = `stage-badge ${isLive ? "badge-completed" : "badge-active"}`;
+    }
+
+    grid.innerHTML = days
+      .map((day, idx) => {
+        const dt = new Date(day.date + "T00:00:00");
+        const dayName = idx === 0 ? "Today" : dt.toLocaleDateString("en-IN", { weekday: "short" });
+        const shortDate = dt.toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+        const info = decodeWmoWeather(day.code);
+        return `
+          <div class="weather-day-card ${idx === 0 ? "today" : ""}">
+            <div class="weather-day-name">${dayName} <span class="weather-day-date">${shortDate}</span></div>
+            <div class="weather-day-icon" title="${info.label}">${info.icon}</div>
+            <div class="weather-day-temps"><strong>${Math.round(day.max)}°</strong> / ${Math.round(day.min)}°C</div>
+            <div class="weather-day-meta">${info.label} • 💧${day.rain}%</div>
+          </div>
+        `;
+      })
+      .join("");
+  }
+
+  async function fetchWeeklyWeather(lat, lon, label) {
+    activeWeatherLocation = { lat, lon, label };
+    const url = `https://api.open-meteo.com/v1/forecast?latitude=${encodeURIComponent(lat)}&longitude=${encodeURIComponent(lon)}&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=Asia%2FKolkata&forecast_days=7&_t=${Date.now()}`;
+    try {
+      const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+      const timer = controller ? setTimeout(() => controller.abort(), 5000) : null;
+      const resp = await fetch(url, {
+        cache: "no-store",
+        signal: controller ? controller.signal : undefined
+      });
+      if (timer) clearTimeout(timer);
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      const json = await resp.json();
+      if (!json.daily || !Array.isArray(json.daily.time)) throw new Error("Invalid weather payload");
+
+      const days = json.daily.time.map((dateStr, i) => ({
+        date: dateStr,
+        code: json.daily.weather_code[i] ?? 0,
+        max: json.daily.temperature_2m_max[i] ?? 30,
+        min: json.daily.temperature_2m_min[i] ?? 20,
+        rain: json.daily.precipitation_probability_max?.[i] ?? 0
+      }));
+      state.latestWeather = { live: true, label, days };
+      renderWeeklyWeather(days, label, true);
+      return { live: true, days };
+    } catch (e) {
+      const fallbackDays = buildOfflineWeeklyEstimate();
+      state.latestWeather = { live: false, label, days: fallbackDays };
+      renderWeeklyWeather(fallbackDays, label, false);
+      return { live: false, days: fallbackDays };
+    }
+  }
+
+  function fetchWeeklyWeatherForBatch(batch) {
+    if (!batch || !batch.farmer) return;
+    const parsed = parseFarmCoords(batch.farmer.coordinates);
+    if (parsed) {
+      return fetchWeeklyWeather(parsed.lat, parsed.lon, batch.farmer.location || batch.farmer.farm);
+    }
+    return fetchWeeklyWeather(WEATHER_DEFAULT.lat, WEATHER_DEFAULT.lon, batch.farmer.location || WEATHER_DEFAULT.label);
+  }
+
+  const btnRefreshWeather = document.getElementById("btn-refresh-weather");
+  if (btnRefreshWeather) {
+    btnRefreshWeather.addEventListener("click", () => {
+      fetchWeeklyWeather(activeWeatherLocation.lat, activeWeatherLocation.lon, activeWeatherLocation.label);
+      showToast("Refreshing 7-day farm weather...");
+    });
+  }
+
+  /* ==========================================================================
+     Settings, Database & Hashes Inspector Modal
+     ========================================================================== */
+  const modalSettings = document.getElementById("modal-settings");
+  const btnSettingsModal = document.getElementById("btn-settings-modal");
+  const btnCloseSettingsModal = document.getElementById("btn-close-settings-modal");
+  const settingsTabBlocks = document.getElementById("settings-tab-blocks");
+  const settingsTabBatches = document.getElementById("settings-tab-batches");
+  let activeSettingsTab = "blocks";
+
+  async function renderSettingsInspector() {
+    const container = document.getElementById("settings-inspector-content");
+    if (!container) return;
+
+    const blocks = LedgerEngine.getAllBlocks();
+    const batches = LedgerEngine.getAllBatches();
+    const report = await LedgerEngine.verifyFullLedger();
+
+    const blocksEl = document.getElementById("settings-total-blocks");
+    const batchesEl = document.getElementById("settings-total-batches");
+    const statusEl = document.getElementById("settings-chain-status");
+    const merkleEl = document.getElementById("settings-merkle-root");
+
+    if (blocksEl) blocksEl.textContent = `${blocks.length} (0..${Math.max(0, blocks.length - 1)})`;
+    if (batchesEl) batchesEl.textContent = `${batches.length}`;
+    if (statusEl) {
+      statusEl.textContent = report.valid ? "100% Intact" : `Broken @ #${report.brokenIndex}`;
+      statusEl.style.color = report.valid ? "var(--emerald-400)" : "#dc2626";
+    }
+    if (merkleEl) {
+      merkleEl.textContent = report.merkleRoot ? `${report.merkleRoot.slice(0, 14)}...` : "N/A";
+      merkleEl.title = report.merkleRoot || "";
+    }
+
+    if (activeSettingsTab === "blocks") {
+      container.innerHTML = blocks
+        .map((blk, idx) => {
+          const check = report.blockResults[idx] || { valid: false };
+          const isGenesis = blk.index === 0 || blk.type === "GENESIS";
+          return `
+            <div class="inspector-item-card">
+              <div class="inspector-item-top">
+                <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                  <span class="stage-badge ${isGenesis ? "badge-active" : "badge-completed"}">
+                    ${isGenesis ? "Block 0 • Genesis" : `Block ${blk.index} • Stage ${blk.stageIndex}`}
+                  </span>
+                  <strong>${isGenesis ? blk.data.title : blk.batchId}</strong>
+                </div>
+                <span class="stage-badge ${check.valid ? "badge-completed" : "badge-danger"}">
+                  ${check.valid ? "Recompute: Valid" : "Tamper Detected"}
+                </span>
+              </div>
+              <div class="inspector-meta-line">${isGenesis ? blk.data.protocol : `${blk.data.title} • ${blk.data.facility}`}</div>
+              <div class="inspector-hash-rows">
+                <div class="inspector-hash-row">
+                  <span class="hash-key">h = SHA256(B${blk.index}):</span>
+                  <code class="mono-hash">${blk.hash}</code>
+                </div>
+                <div class="inspector-hash-row">
+                  <span class="hash-key">prev = h(parent):</span>
+                  <code class="mono-hash">${blk.prevHash}</code>
+                </div>
+                ${
+                  !isGenesis
+                    ? `<div class="inspector-hash-row"><span class="hash-key">stagePrevHash:</span><code class="mono-hash">${blk.stagePrevHash}</code></div>`
+                    : ""
+                }
+              </div>
+            </div>
+          `;
+        })
+        .join("");
+    } else {
+      container.innerHTML = batches
+        .map((b) => {
+          return `
+            <div class="inspector-item-card">
+              <div class="inspector-item-top">
+                <div>
+                  <strong>${b.name}</strong>
+                  <span class="mono-hash" style="margin-left: 6px;">${b.id}</span>
+                </div>
+                <span class="stage-badge ${b.status === "retail" ? "badge-completed" : "badge-active"}">${b.statusLabel}</span>
+              </div>
+              <div class="inspector-meta-line">
+                Category: <strong>${b.category}</strong> • Region: <strong>${b.region || "India"}</strong> • Farm: <strong>${b.farmer.farm}</strong> (${b.farmer.location}) • Stages Sealed: <strong>${b.stages.length}/5</strong>
+              </div>
+            </div>
+          `;
+        })
+        .join("");
+    }
+  }
+
+  async function openSettingsModal(tab = "blocks") {
+    activeSettingsTab = tab;
+    if (settingsTabBlocks && settingsTabBatches) {
+      settingsTabBlocks.classList.toggle("active", tab === "blocks");
+      settingsTabBatches.classList.toggle("active", tab === "batches");
+    }
+    await renderSettingsInspector();
+    if (modalSettings) modalSettings.classList.add("open");
+  }
+
+  if (btnSettingsModal) {
+    btnSettingsModal.addEventListener("click", () => openSettingsModal(activeSettingsTab));
+  }
+  if (btnCloseSettingsModal) {
+    btnCloseSettingsModal.addEventListener("click", () => modalSettings.classList.remove("open"));
+  }
+  if (settingsTabBlocks) {
+    settingsTabBlocks.addEventListener("click", () => openSettingsModal("blocks"));
+  }
+  if (settingsTabBatches) {
+    settingsTabBatches.addEventListener("click", () => openSettingsModal("batches"));
+  }
+
+  const btnSettingsTheme = document.getElementById("btn-settings-theme");
+  if (btnSettingsTheme && btnThemeToggle) {
+    btnSettingsTheme.addEventListener("click", () => btnThemeToggle.click());
+  }
+
+  const btnSettingsReverify = document.getElementById("btn-settings-reverify");
+  if (btnSettingsReverify) {
+    btnSettingsReverify.addEventListener("click", async () => {
+      const report = await LedgerEngine.verifyFullLedger();
+      await renderSettingsInspector();
+      playBlockSound();
+      showToast(
+        report.valid
+          ? `Recompute & Compare passed: ${report.verifiedCount}/${report.totalBlocks} blocks verified!`
+          : `Integrity mismatch at Block #${report.brokenIndex}`,
+        report.valid ? "success" : "alert"
+      );
+    });
+  }
+
+  const btnSettingsExportJson = document.getElementById("btn-settings-export-json");
+  if (btnSettingsExportJson) {
+    btnSettingsExportJson.addEventListener("click", () => {
+      const exportData = {
+        database: "Agribase",
+        exportedAt: new Date().toISOString(),
+        blocks: LedgerEngine.getAllBlocks(),
+        batches: LedgerEngine.getAllBatches()
+      };
+      const blob = new Blob([JSON.stringify(exportData, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "agribase-database.json";
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast("Exported Agribase database JSON!");
+    });
+  }
+
+  const btnSettingsResetDb = document.getElementById("btn-settings-reset-db");
+  if (btnSettingsResetDb) {
+    btnSettingsResetDb.addEventListener("click", async () => {
+      LedgerStore.resetForTest();
+      await seedInitialLedgerIfEmpty();
+      await updateHeaderLedgerPill();
+      renderSampleBatches();
+      renderDirectoryBatches();
+      renderAdvanceBatchList();
+      await renderLedgerExplorer();
+      await renderSettingsInspector();
+      showToast("Reset to 10-entry Pan-India Agribase demo!");
+    });
+  }
+
+  // Expose Controller API for AI Agents & automated verification
   window.AgriController = {
     validateMintInput,
     validateStageTransitionInput,
-    evaluateColdChain,
+    extractStateCode,
+    generateBatchId,
     advanceBatchStage,
-    routeTrace
+    routeTrace,
+    openSettingsModal,
+    fetchWeeklyWeather,
+    getState: () => ({ ...state, activeWeatherLocation }),
+    showToast
   };
 
   /* ==========================================================================
@@ -1733,6 +1861,8 @@ document.addEventListener("DOMContentLoaded", async () => {
      ========================================================================== */
   await updateHeaderLedgerPill();
   renderSampleBatches();
+  // Fetch live 7-day weekly weather every time the website is loaded
+  fetchWeeklyWeather(WEATHER_DEFAULT.lat, WEATHER_DEFAULT.lon, WEATHER_DEFAULT.label);
 
   const urlParams = new URLSearchParams(window.location.search);
   const paramBatch = urlParams.get("batch");

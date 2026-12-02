@@ -116,11 +116,17 @@ class AgriQRScanner {
     }
 
     try {
-      this.stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: "environment", width: { ideal: 640 }, height: { ideal: 480 } }
-      });
+      try {
+        this.stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: "environment" }, width: { ideal: 640 }, height: { ideal: 480 } }
+        });
+      } catch (constraintErr) {
+        this.stream = await navigator.mediaDevices.getUserMedia({ video: true });
+      }
       this.videoElement.srcObject = this.stream;
-      this.videoElement.setAttribute("playsinline", true);
+      this.videoElement.muted = true;
+      this.videoElement.setAttribute("muted", "true");
+      this.videoElement.setAttribute("playsinline", "true");
       await this.videoElement.play();
       this.scanning = true;
       this.requestFrameLoop();
@@ -135,9 +141,9 @@ class AgriQRScanner {
   requestFrameLoop() {
     if (!this.scanning) return;
 
-    if (this.videoElement && this.videoElement.readyState === this.videoElement.HAVE_ENOUGH_DATA) {
-      const canvas = this.canvasElement || document.createElement("canvas");
-      const ctx = canvas.getContext("2d");
+    if (this.videoElement && this.videoElement.readyState >= this.videoElement.HAVE_CURRENT_DATA && this.videoElement.videoWidth > 0) {
+      const canvas = this.canvasElement || (this._frameCanvas = this._frameCanvas || document.createElement("canvas"));
+      const ctx = canvas.getContext("2d", { willReadFrequently: true });
       canvas.width = this.videoElement.videoWidth;
       canvas.height = this.videoElement.videoHeight;
       ctx.drawImage(this.videoElement, 0, 0, canvas.width, canvas.height);
@@ -145,7 +151,7 @@ class AgriQRScanner {
       const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
       if (window.jsQR) {
         const code = window.jsQR(imageData.data, imageData.width, imageData.height, {
-          inversionAttempts: "dontInvert"
+          inversionAttempts: "attemptBoth"
         });
 
         if (code && code.data) {
@@ -179,27 +185,67 @@ class AgriQRScanner {
     }
   }
 
-  // R1 -> R2: Decode QR code from an uploaded image file (PNG, JPG, WebP)
+  // Helper: run jsQR on canvas with white background and optional quiet-zone padding
+  _tryDecodeImageOnCanvas(img, targetWidth, targetHeight, paddingPx, crisp = false) {
+    const canvas = document.createElement("canvas");
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    canvas.width = targetWidth + paddingPx * 2;
+    canvas.height = targetHeight + paddingPx * 2;
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    if (crisp) {
+      ctx.imageSmoothingEnabled = false;
+    }
+    ctx.drawImage(img, paddingPx, paddingPx, targetWidth, targetHeight);
+    const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    if (!window.jsQR) return null;
+    return window.jsQR(imageData.data, imageData.width, imageData.height, {
+      inversionAttempts: "attemptBoth"
+    });
+  }
+
+  // R1 -> R2: Decode QR code from an uploaded image file (PNG, JPG, WebP, SVG)
   decodeImageFile(file) {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
-      reader.onload = (e) => {
+      reader.onload = async (e) => {
         const img = new Image();
-        img.onload = () => {
-          const canvas = document.createElement("canvas");
-          const ctx = canvas.getContext("2d");
-          canvas.width = img.width;
-          canvas.height = img.height;
-          ctx.drawImage(img, 0, 0);
-          const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        img.onload = async () => {
+          const w = img.width || 1;
+          const h = img.height || 1;
+          const maxDim = 1200;
+          const scale = Math.min(1, maxDim / Math.max(w, h));
+          const scaledW = Math.max(1, Math.round(w * scale));
+          const scaledH = Math.max(1, Math.round(h * scale));
 
-          if (window.jsQR) {
-            const code = window.jsQR(imageData.data, imageData.width, imageData.height);
-            if (code && code.data) {
-              this.playScanBeep();
-              resolve(this.decodeBatchId(code.data));
-              return;
-            }
+          // Attempt 1: scaled + white quiet zone padding
+          let code = this._tryDecodeImageOnCanvas(img, scaledW, scaledH, 28, false);
+          // Attempt 2: unpadded with white background (exact native size)
+          if (!code) {
+            code = this._tryDecodeImageOnCanvas(img, w, h, 0, false);
+          }
+          // Attempt 3: nearest-neighbor 3x upscale for tiny QR thumbnails (< 240px)
+          if (!code && Math.max(w, h) < 240) {
+            code = this._tryDecodeImageOnCanvas(img, w * 3, h * 3, 24, true);
+          }
+          // Attempt 4: fast native BarcodeDetector (bounded to 400ms so headless never hangs)
+          if (!code && typeof window.BarcodeDetector === "function") {
+            try {
+              const detector = new window.BarcodeDetector({ formats: ["qr_code"] });
+              const results = await Promise.race([
+                detector.detect(img),
+                new Promise((res) => setTimeout(() => res(null), 400))
+              ]);
+              if (results && results[0] && results[0].rawValue) {
+                code = { data: results[0].rawValue };
+              }
+            } catch (bdErr) {}
+          }
+
+          if (code && code.data) {
+            this.playScanBeep();
+            resolve(this.decodeBatchId(code.data));
+            return;
           }
           reject(new Error("No QR code detected in this image. Make sure the QR code is clear and well-lit."));
         };

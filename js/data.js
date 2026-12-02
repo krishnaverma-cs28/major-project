@@ -1,166 +1,151 @@
 /**
- * AgriTrace 360 - Indian Farm Produce Seed Catalog & Ledger Bootstrap
- * Seeds initial Indian produce batches into the L4 Append-Only Ledger Store via L3 LedgerEngine.
+ * AgriTrace 360 - Agribase Demo Seed Catalog (10 Diverse Pan-India Entries)
+ * 5 North India + 5 South India batches covering all 7 crop categories.
+ * Batch ID Format: AGRI-(YEAR)-(FIRST 3 LETTERS OF CITY)-(RANDOM CODE)
  */
 
 const DEFAULT_BATCHES = [
+  // 1. NORTH INDIA - FRUITS (Kinnaur, Himachal Pradesh -> New Delhi)
   {
-    id: "AGRI-2026-MNG-9842",
-    name: "Ratnagiri Alphonso Mangoes",
-    variety: "GI-Tagged Organic Hapus",
+    id: "AGRI-2026-HIM-1041",
+    name: "Himachal Kinnaur Apples",
+    variety: "High-Altitude Royal Delicious",
     category: "Fruits",
-    grade: "Grade A+ Export Select",
-    badge: "GI Tagged Organic",
-    image: "assets/images/mango.jpg",
+    region: "North India",
+    grade: "Grade A+ Mountain Select",
+    badge: "North India • Verified Origin",
+    image: "assets/images/apple.svg",
     status: "retail",
-    statusLabel: "On Shelf • Mumbai",
+    statusLabel: "On Shelf • New Delhi",
     trustScore: 99.8,
-    harvestDate: "2026-10-23",
-    expiryDate: "2026-11-06",
-    packaging: "Biodegradable Honeycomb Pulp Box",
-    carbonSavings: "-24% CO₂ Direct Farm Corridor",
-    waterSaved: "410 Liters",
-    temperatureThreshold: { min: 10.0, max: 14.5, unit: "°C" },
-    telemetryHistory: [
-      { time: "Ratnagiri", temp: 13.8, humidity: 85 },
-      { time: "Packhouse", temp: 12.6, humidity: 88 },
-      { time: "Vashi Hub", temp: 11.8, humidity: 90 },
-      { time: "Reefer", temp: 12.1, humidity: 89 },
-      { time: "Bandra Store", temp: 13.2, humidity: 86 }
-    ],
+    harvestDate: "2026-10-22",
+    expiryDate: "2026-12-05",
+    packaging: "Cushioned Honey-Comb Carton",
     farmer: {
-      name: "Rameshwar Patil",
-      role: "Lead Grower & Agronomist",
-      farm: "Sahyadri Bio-Orchards",
-      location: "Ratnagiri, Maharashtra",
-      coordinates: "16.9902° N, 73.3120° E",
-      experience: "24 Years Organic Cultivation",
-      quote: "We hand-pick each Hapus mango at sunrise when the natural sap seal forms. Zero carbide, pure coastal soil.",
-      tipCount: 184
+      name: "Vikram Singh Thakur",
+      role: "Orchardist & Cooperative Lead",
+      farm: "Sutlej Valley High Orchards",
+      location: "Kinnaur, Himachal Pradesh",
+      coordinates: "31.5892° N, 78.4750° E",
+      experience: "22 Years Mountain Horticulture",
+      quote: "Crisp Himalayan air at 2,400m builds natural sugar and crunch without wax coatings.",
+      tipCount: 218
     },
     specs: {
-      weightPerUnit: "265g ± 15g",
+      weightPerUnit: "180g ± 15g",
       pesticideDetection: "0.00 ppm (FSSAI Clean)",
-      ripenessWindow: "Peak Flavor (Ready to Eat)"
+      ripenessWindow: "Extra Crisp (Fresh 30 days)"
     },
-    qrPayload: "AGRI-2026-MNG-9842",
-    createdAtMs: 1792713600000,
+    qrPayload: "AGRI-2026-HIM-1041",
+    createdAtMs: 1793000000000,
     stages: [
       {
         id: "stage-1",
         stageIndex: 1,
         title: "Farm Cultivation & Harvest",
-        facility: "Sahyadri Bio-Orchards",
-        location: "Ratnagiri, Maharashtra, India",
-        date: "2026-10-23",
-        time: "06:15 IST",
-        operator: "Rameshwar Patil",
+        facility: "Sutlej Valley High Orchards",
+        location: "Kinnaur, Himachal Pradesh",
+        date: "2026-10-22",
+        time: "07:00 IST",
+        operator: "Vikram Singh Thakur",
         status: "completed",
         badge: "Harvest Verified",
         icon: "sprout",
-        temperatureC: 13.8,
-        humidityPct: 85,
         metrics: [
-          { label: "Origin", value: "Ratnagiri, MH", sub: "GI-Tagged Soil" },
-          { label: "Harvest Method", value: "Hand-Picked", sub: "Sunrise harvest" }
+          { label: "Origin", value: "Kinnaur, HP", sub: "2,400m Altitude" },
+          { label: "Method", value: "Hand-Picked", sub: "Zero wax coat" }
         ],
-        notes: "Hand-picked at sunrise under Konkan coastal climate conditions. Zero artificial ripening.",
-        certificates: ["NPOP India Organic", "GI Tag #GI-AP-2018-01"]
+        notes: "Harvested at peak Brix sweetness from snow-fed Sutlej terraces.",
+        certificates: ["IndiaGAP Certified", "GI Kinnaur Apple"]
       },
       {
         id: "stage-2",
         stageIndex: 2,
         title: "Packhouse Washing & Grading",
-        facility: "Ratnagiri Agro-Export Packhouse",
-        location: "MIDC Mirjole, Ratnagiri, Maharashtra",
+        facility: "Parwanoo Apple Packhouse",
+        location: "Parwanoo, Solan, Himachal Pradesh",
         date: "2026-10-23",
-        time: "14:45 IST",
-        operator: "QA Inspection Lead",
+        time: "13:15 IST",
+        operator: "Himachal QA Lead",
         status: "completed",
         badge: "FSSAI Pass",
         icon: "check-circle",
-        temperatureC: 12.6,
-        humidityPct: 88,
         metrics: [
-          { label: "Sanitization", value: "Pure Water Wash", sub: "Residue-free" },
-          { label: "Packaging", value: "Molded Pulp Box", sub: "100% Recyclable" }
+          { label: "Grading", value: "Optical Size-A", sub: "Zero bruising" },
+          { label: "Residue", value: "0.00 ppm", sub: "FSSAI Clean" }
         ],
-        notes: "Cleared FSSAI pesticide residue screen (0.00 ppm) and packed in ventilated pulp crates.",
-        certificates: ["FSSAI Approved", "APEDA Packhouse"]
+        notes: "Washed in ozonated spring water and cushioned in pulp trays.",
+        certificates: ["FSSAI Approved"]
       },
       {
         id: "stage-3",
         stageIndex: 3,
-        title: "Cold Storage Hub",
-        facility: "Vashi APMC Cold Terminal #03",
-        location: "Navi Mumbai, Maharashtra",
+        title: "Regional Distribution Hub",
+        facility: "Azadpur Agro Terminal",
+        location: "Azadpur Mandi, New Delhi",
         date: "2026-10-24",
-        time: "03:30 IST",
-        operator: "Vashi Cold Node #03",
+        time: "05:30 IST",
+        operator: "Delhi Hub Node",
         status: "completed",
-        badge: "Temp Verified",
+        badge: "Staged for City",
         icon: "thermometer",
-        temperatureC: 11.8,
-        humidityPct: 90,
         metrics: [
-          { label: "Hub", value: "Vashi APMC Hub", sub: "Navi Mumbai" },
-          { label: "Chamber Temp", value: "11.8°C", sub: "Safe 10.0–14.5°C" }
+          { label: "Hub", value: "Azadpur Mandi", sub: "Delhi NCR" },
+          { label: "Crate Seal", value: "Verified", sub: "Intact" }
         ],
-        notes: "Staged in climate-controlled chamber at Vashi Hub with continuous IoT monitoring.",
-        certificates: ["NCCD Cold-Chain Compliant"]
+        notes: "Audited and staged at Azadpur regional hub for Delhi NCR dispatch.",
+        certificates: ["APEDA Verified"]
       },
       {
         id: "stage-4",
         stageIndex: 4,
-        title: "Refrigerated Transit",
-        facility: "Sahyadri Cold-Fleet Express",
-        location: "Navi Mumbai to Bandra West",
+        title: "Transport & Freight Transit",
+        facility: "NorthStar Agro Express",
+        location: "Azadpur to South Delhi",
         date: "2026-10-25",
-        time: "16:20 IST",
-        operator: "Mumbai Reefer Dispatch",
+        time: "08:00 IST",
+        operator: "Delhi City Fleet",
         status: "completed",
         badge: "Transit Verified",
         icon: "truck",
-        temperatureC: 12.1,
-        humidityPct: 89,
         metrics: [
-          { label: "Route", value: "Express Reefer", sub: "Direct city dispatch" },
-          { label: "Transit Temp", value: "12.1°C", sub: "No breach" }
+          { label: "Route", value: "City Express", sub: "Direct delivery" },
+          { label: "Seal", value: "Intact", sub: "Tamper-free" }
         ],
-        notes: "Direct chilled van delivery across Mumbai with tamper seal intact.",
-        certificates: ["GPS Reefer Tracked"]
+        notes: "Early morning direct dispatch to South Delhi.",
+        certificates: ["GPS Tracked"]
       },
       {
         id: "stage-5",
         stageIndex: 5,
         title: "Store Shelf & Quick-Commerce",
-        facility: "FreshMart & Instamart Hub",
-        location: "Bandra West, Mumbai 400050",
-        date: "2026-10-26",
+        facility: "Modern Bazaar Fresh — Vasant Vihar",
+        location: "Vasant Vihar, New Delhi 110057",
+        date: "2026-10-25",
         time: "10:15 IST",
-        operator: "Store Produce Lead",
+        operator: "Delhi Store Lead",
         status: "completed",
         badge: "Available Now",
         icon: "store",
-        temperatureC: 13.2,
-        humidityPct: 86,
         metrics: [
-          { label: "Store Status", value: "In Stock", sub: "Ready for delivery" },
-          { label: "Freshness", value: "Peak Ripeness", sub: "Scan to verify" }
+          { label: "Store Status", value: "In Stock", sub: "Produce aisle" },
+          { label: "Freshness", value: "Crisp Grade A+", sub: "Ready for delivery" }
         ],
-        notes: "Available on shelf and quick-delivery dark store with scannable batch QR seal.",
-        certificates: ["FSSAI Retail Hygiene"]
+        notes: "Available on produce shelves with scannable Agribase QR.",
+        certificates: ["FSSAI Retail"]
       }
     ]
   },
 
+  // 2. SOUTH INDIA - VEGETABLES & TUBERS (Coonoor, Tamil Nadu -> Bengaluru)
   {
-    id: "AGRI-2026-LET-4109",
+    id: "AGRI-2026-TAM-7304",
     name: "Nilgiri Hydroponic Lettuce",
     variety: "Ooty Crisp Butterhead",
     category: "Vegetables & Tubers",
+    region: "South India",
     grade: "Grade AA Ultra Pure",
-    badge: "95% Less Water",
+    badge: "South India • 95% Less Water",
     image: "assets/images/lettuce.jpg",
     status: "retail",
     statusLabel: "On Shelf • Bengaluru",
@@ -168,23 +153,13 @@ const DEFAULT_BATCHES = [
     harvestDate: "2026-10-25",
     expiryDate: "2026-11-08",
     packaging: "Recycled Breathable Clamshell",
-    carbonSavings: "-38% CO₂ EV Hub Delivery",
-    waterSaved: "620 Liters",
-    temperatureThreshold: { min: 1.5, max: 5.5, unit: "°C" },
-    telemetryHistory: [
-      { time: "Coonoor", temp: 5.0, humidity: 92 },
-      { time: "Ooty QA", temp: 4.1, humidity: 94 },
-      { time: "Coimbatore", temp: 3.4, humidity: 93 },
-      { time: "EV Van", temp: 3.8, humidity: 92 },
-      { time: "Bengaluru", temp: 4.2, humidity: 91 }
-    ],
     farmer: {
       name: "Dr. Kavitha Subramanian",
-      role: "Controlled-Environment Agronomist",
+      role: "Hydroponics Agronomist",
       farm: "GreenLeaf Vertical Farms",
       location: "Coonoor, Nilgiris, Tamil Nadu",
       coordinates: "11.3530° N, 76.7959° E",
-      experience: "12 Years Hydroponics",
+      experience: "12 Years Precision Farming",
       quote: "Grown in UV-filtered Nilgiri spring water inside clean polyhouses with zero chemical sprays.",
       tipCount: 96
     },
@@ -193,8 +168,8 @@ const DEFAULT_BATCHES = [
       pesticideDetection: "0.00 ppm (Zero Spray)",
       ripenessWindow: "Living Root (Fresh 10+ days)"
     },
-    qrPayload: "AGRI-2026-LET-4109",
-    createdAtMs: 1792800000000,
+    qrPayload: "AGRI-2026-TAM-7304",
+    createdAtMs: 1792950000000,
     stages: [
       {
         id: "stage-1",
@@ -208,14 +183,12 @@ const DEFAULT_BATCHES = [
         status: "completed",
         badge: "Clean Harvest",
         icon: "sprout",
-        temperatureC: 5.0,
-        humidityPct: 92,
         metrics: [
           { label: "Farm Origin", value: "Nilgiris, TN", sub: "Hill Polyhouse" },
           { label: "Harvest", value: "Root-Intact", sub: "Longer freshness" }
         ],
         notes: "Harvested with live root plug preserved for crispness.",
-        certificates: ["IndiaGAP Certified", "Zero-Pesticide Lab Pass"]
+        certificates: ["IndiaGAP Certified", "Zero-Pesticide Pass"]
       },
       {
         id: "stage-2",
@@ -225,12 +198,10 @@ const DEFAULT_BATCHES = [
         location: "Coonoor-Ooty Road, Tamil Nadu",
         date: "2026-10-25",
         time: "07:45 IST",
-        operator: "Packhouse QA Officer",
+        operator: "Packhouse QA",
         status: "completed",
         badge: "Eco-Sealed",
         icon: "check-circle",
-        temperatureC: 4.1,
-        humidityPct: 94,
         metrics: [
           { label: "Packaging", value: "Food-Grade Box", sub: "Breathable seal" },
           { label: "Inspection", value: "Passed", sub: "Zero defects" }
@@ -241,43 +212,39 @@ const DEFAULT_BATCHES = [
       {
         id: "stage-3",
         stageIndex: 3,
-        title: "Cold Staging Hub",
-        facility: "Coimbatore Agro Cold Hub",
+        title: "Regional Distribution Hub",
+        facility: "Coimbatore Agro Hub",
         location: "Coimbatore, Tamil Nadu",
         date: "2026-10-25",
         time: "10:15 IST",
-        operator: "Coimbatore Cold Node",
+        operator: "Coimbatore Hub Node",
         status: "completed",
-        badge: "Chilled Ready",
+        badge: "Staged Ready",
         icon: "thermometer",
-        temperatureC: 3.4,
-        humidityPct: 93,
         metrics: [
-          { label: "Staging Hub", value: "Coimbatore", sub: "Pre-cooled" },
-          { label: "Chamber Temp", value: "3.4°C", sub: "Optimal chill" }
+          { label: "Staging Hub", value: "Coimbatore", sub: "Fast dispatch" },
+          { label: "Quality", value: "Grade AA", sub: "Verified" }
         ],
-        notes: "Pre-cooled to 3.4°C before dispatch to Bengaluru.",
-        certificates: ["ISO 22000 Cold Hub"]
+        notes: "Consolidated at Coimbatore regional hub for Bengaluru dispatch.",
+        certificates: ["ISO 22000 Hub"]
       },
       {
         id: "stage-4",
         stageIndex: 4,
-        title: "Electric Chilled Transit",
-        facility: "Deccan EV Cold Courier",
+        title: "Electric Express Transit",
+        facility: "Deccan EV Courier",
         location: "Coimbatore to Bengaluru",
         date: "2026-10-26",
         time: "05:45 IST",
-        operator: "EV Cold Fleet",
+        operator: "EV Express Fleet",
         status: "completed",
         badge: "Zero-Emissions",
         icon: "truck",
-        temperatureC: 3.8,
-        humidityPct: 92,
         metrics: [
-          { label: "Transit", value: "EV Reefer Van", sub: "Overnight express" },
-          { label: "Transit Temp", value: "3.8°C", sub: "Within 1.5–5.5°C" }
+          { label: "Transit", value: "EV Cargo Van", sub: "Overnight express" },
+          { label: "Seal", value: "Intact", sub: "Direct route" }
         ],
-        notes: "Overnight zero-emission reefer delivery into Bengaluru.",
+        notes: "Overnight zero-emission delivery into Bengaluru.",
         certificates: ["Clean Urban Freight"]
       },
       {
@@ -285,197 +252,303 @@ const DEFAULT_BATCHES = [
         stageIndex: 5,
         title: "Dark Store & Retail Shelf",
         facility: "Blinkit Fresh Hub — Indiranagar",
-        location: "100 Feet Rd, Indiranagar, Bengaluru",
+        location: "Indiranagar, Bengaluru, Karnataka",
         date: "2026-10-26",
         time: "08:30 IST",
         operator: "Indiranagar Store Lead",
         status: "completed",
         badge: "10-Min Ready",
         icon: "store",
-        temperatureC: 4.2,
-        humidityPct: 91,
         metrics: [
-          { label: "Store Status", value: "Available", sub: "Chilled rack" },
+          { label: "Store Status", value: "Available", sub: "Fresh produce rack" },
           { label: "Freshness", value: "1 Day Old", sub: "Living root" }
         ],
-        notes: "Stocked in Indiranagar quick-commerce chill bay with scannable QR tag.",
+        notes: "Stocked in Indiranagar quick-commerce store.",
         certificates: ["FSSAI Retail Verified"]
       }
     ]
   },
 
+  // 3. NORTH INDIA - CEREALS & MILLETS (Kapurthala, Punjab -> Gurugram)
   {
-    id: "AGRI-2026-STR-7731",
-    name: "Mahabaleshwar Strawberries",
-    variety: "Winter Dawn Hill Berry",
-    category: "Fruits",
-    grade: "Extra Sweet Select",
-    badge: "Picked at 6:30 AM",
-    image: "assets/images/strawberry.jpg",
+    id: "AGRI-2026-PUN-2184",
+    name: "Punjab Heritage Basmati Rice",
+    variety: "Aged 1121 Extra-Long Grain",
+    category: "Cereals & Millets",
+    region: "North India",
+    grade: "Export Aged Gold",
+    badge: "North India • GI Certified",
+    image: "assets/images/basmati.svg",
     status: "retail",
-    statusLabel: "On Shelf • Pune",
-    trustScore: 99.7,
-    harvestDate: "2026-10-26",
-    expiryDate: "2026-11-01",
-    packaging: "Ventilated Berry Punnet",
-    carbonSavings: "-29% CO₂ Regional Dispatch",
-    waterSaved: "280 Liters",
-    temperatureThreshold: { min: 1.0, max: 5.0, unit: "°C" },
-    telemetryHistory: [
-      { time: "Bhilar Farm", temp: 4.8, humidity: 90 },
-      { time: "Wai QA", temp: 3.6, humidity: 91 },
-      { time: "Chakan Hub", temp: 2.5, humidity: 92 },
-      { time: "Express Van", temp: 2.9, humidity: 91 },
-      { time: "Pune Store", temp: 3.4, humidity: 89 }
-    ],
+    statusLabel: "On Shelf • Gurugram",
+    trustScore: 99.6,
+    harvestDate: "2026-10-12",
+    expiryDate: "2027-10-12",
+    packaging: "Breathable Jute & Kraft Pouch",
     farmer: {
-      name: "Suresh Bhosale",
-      role: "Berry Grower",
-      farm: "Sahyadri Berry Meadows",
-      location: "Mahabaleshwar, Satara, Maharashtra",
-      coordinates: "17.9307° N, 73.6477° E",
-      experience: "16 Years Strawberry Cultivation",
-      quote: "Cool Sahyadri mist gives Mahabaleshwar berries their natural ruby color and aroma. Picked at dawn.",
-      tipCount: 312
+      name: "Harpreet Singh Gill",
+      role: "Progressive Grain Grower",
+      farm: "Doaba Heritage Grain Farms",
+      location: "Kapurthala, Punjab",
+      coordinates: "31.3801° N, 75.3800° E",
+      experience: "26 Years DSR Cultivation",
+      quote: "Direct-seeded rice saves 30% groundwater while preserving authentic Punjab Basmati aroma.",
+      tipCount: 165
     },
     specs: {
-      weightPerUnit: "200g Punnet",
-      pesticideDetection: "0.00 ppm FSSAI Pass",
-      ripenessWindow: "Peak Sweetness (3–4 days)"
+      weightPerUnit: "5 kg Family Pack",
+      pesticideDetection: "0.00 ppm (APEDA Clean)",
+      ripenessWindow: "12-Month Aged Aroma"
     },
-    qrPayload: "AGRI-2026-STR-7731",
-    createdAtMs: 1792886400000,
+    qrPayload: "AGRI-2026-PUN-2184",
+    createdAtMs: 1792900000000,
     stages: [
       {
         id: "stage-1",
         stageIndex: 1,
-        title: "Morning Dew Hand-Harvest",
-        facility: "Sahyadri Berry Meadows",
-        location: "Bhilar, Mahabaleshwar, Maharashtra",
-        date: "2026-10-26",
-        time: "06:30 IST",
-        operator: "Suresh Bhosale",
+        title: "Farm Cultivation & Harvest",
+        facility: "Doaba Heritage Grain Farms",
+        location: "Kapurthala, Punjab",
+        date: "2026-10-12",
+        time: "08:00 IST",
+        operator: "Harpreet Singh Gill",
         status: "completed",
-        badge: "Sunrise Harvest",
+        badge: "DSR Sustainable",
         icon: "sprout",
-        temperatureC: 4.8,
-        humidityPct: 90,
         metrics: [
-          { label: "Origin", value: "Mahabaleshwar", sub: "GI Hill Berry" },
-          { label: "Harvest", value: "Direct Punnet", sub: "Minimal handling" }
+          { label: "Moisture", value: "12.8%", sub: "Optimal dry grain" },
+          { label: "Method", value: "Direct Seeded", sub: "30% less water" }
         ],
-        notes: "Picked directly into ventilated punnets at sunrise.",
-        certificates: ["GI Tag Mahabaleshwar", "India Organic"]
+        notes: "Harvested from alluvial Beas-Sutlej basin fields.",
+        certificates: ["GI Basmati Punjab", "NPOP Organic"]
       },
       {
         id: "stage-2",
         stageIndex: 2,
-        title: "On-Farm Quality Screening",
-        facility: "Wai Berry Packhouse",
-        location: "Wai, Satara, Maharashtra",
-        date: "2026-10-26",
-        time: "08:00 IST",
-        operator: "Wai QA Lead",
+        title: "Milling & Optical Sortex",
+        facility: "Khanna Grain Mill & Sortex",
+        location: "Khanna, Ludhiana, Punjab",
+        date: "2026-10-15",
+        time: "14:00 IST",
+        operator: "Mill QA Officer",
         status: "completed",
-        badge: "Purity Confirmed",
+        badge: "Sortex Pure",
         icon: "check-circle",
-        temperatureC: 3.6,
-        humidityPct: 91,
         metrics: [
-          { label: "Grading", value: "Ruby Grade A", sub: "Zero bruising" },
-          { label: "Temp", value: "3.6°C", sub: "Pre-cooled" }
+          { label: "Grain Length", value: "8.3 mm", sub: "Extra-long" },
+          { label: "Broken %", value: "< 0.5%", sub: "Optical sorted" }
         ],
-        notes: "Visual & sweetness inspection cleared.",
-        certificates: ["FSSAI Certified"]
+        notes: "Dehusked and color-sorted without artificial polishing.",
+        certificates: ["APEDA Registered", "FSSAI Certified"]
       },
       {
         id: "stage-3",
         stageIndex: 3,
-        title: "Cold Staging Hub",
-        facility: "Pune Chakan Cold Hub",
-        location: "Chakan MIDC, Pune",
-        date: "2026-10-26",
-        time: "10:15 IST",
-        operator: "Pune Cold Node",
+        title: "Regional Grain Silo Hub",
+        facility: "Karnal Grain Terminal",
+        location: "Karnal, Haryana",
+        date: "2026-10-18",
+        time: "11:30 IST",
+        operator: "Karnal Silo Node",
         status: "completed",
-        badge: "Dispatched",
+        badge: "Aroma Sealed",
         icon: "thermometer",
-        temperatureC: 2.5,
-        humidityPct: 92,
         metrics: [
-          { label: "Staging", value: "Chakan Hub", sub: "Same-day hub" },
-          { label: "Chamber Temp", value: "2.5°C", sub: "Optimal berry chill" }
+          { label: "Humidity", value: "52% RH", sub: "Zero mold risk" },
+          { label: "Grading", value: "Export Gold", sub: "Aged 12 mo" }
         ],
-        notes: "Sealed in cold chamber for express Pune delivery.",
-        certificates: ["Safe Food Logistics"]
+        notes: "Aerated grain silo storage preserving authentic aroma.",
+        certificates: ["WDRA Warehouse Standard"]
       },
       {
         id: "stage-4",
         stageIndex: 4,
-        title: "Express Courier to Market",
-        facility: "Sahyadri Express Reefer",
-        location: "Chakan to Koregaon Park, Pune",
-        date: "2026-10-26",
-        time: "12:00 IST",
-        operator: "Pune Fleet Driver",
+        title: "Sealed Freight Transit",
+        facility: "NH-44 Agro Carrier",
+        location: "Karnal to Gurugram, NCR",
+        date: "2026-10-21",
+        time: "07:15 IST",
+        operator: "NCR Logistics",
         status: "completed",
-        badge: "Same-Day",
+        badge: "Transit Verified",
         icon: "truck",
-        temperatureC: 2.9,
-        humidityPct: 91,
         metrics: [
-          { label: "Speed", value: "Same-Day", sub: "Under 6 hrs" },
-          { label: "Transit Temp", value: "2.9°C", sub: "Air-ride van" }
+          { label: "Corridor", value: "NH-44 Express", sub: "Sealed pallet" },
+          { label: "Seal", value: "Intact", sub: "Verified" }
         ],
-        notes: "Same-day farm-to-city chilled transit.",
-        certificates: ["Cold Freight Verified"]
+        notes: "Direct pallet delivery to Gurugram fulfillment hub.",
+        certificates: ["GPS Verified"]
       },
       {
         id: "stage-5",
         stageIndex: 5,
-        title: "Store Display & Quick Delivery",
-        facility: "Swiggy Instamart & Star Fresh",
-        location: "Koregaon Park, Pune 411001",
-        date: "2026-10-26",
-        time: "13:15 IST",
-        operator: "Pune Store Lead",
+        title: "Store Shelf & Quick-Commerce",
+        facility: "BigBasket Fresh Hub — DLF Phase 4",
+        location: "Gurugram, Haryana 122002",
+        date: "2026-10-22",
+        time: "09:45 IST",
+        operator: "Gurugram Hub Lead",
         status: "completed",
-        badge: "Picked Today",
+        badge: "Available Now",
         icon: "store",
-        temperatureC: 3.4,
-        humidityPct: 89,
         metrics: [
-          { label: "Market Status", value: "On Display", sub: "Same-day fresh" },
-          { label: "Harvest Age", value: "7 Hours Ago", sub: "Ultra-fresh" }
+          { label: "Pack Size", value: "5 kg Jute", sub: "In stock" },
+          { label: "Purity", value: "100% Single-Origin", sub: "Verified" }
         ],
-        notes: "Available on display with QR tag for instant origin verification.",
-        certificates: ["FSSAI Approved Retailer"]
+        notes: "Ready for NCR delivery with Agribase QR batch seal.",
+        certificates: ["FSSAI Retail"]
       }
     ]
   },
 
+  // 4. SOUTH INDIA - SPICES & CONDIMENTS (Kumily, Idukki, Kerala -> Kochi)
   {
-    id: "AGRI-2026-AVO-5518",
+    id: "AGRI-2026-KER-9048",
+    name: "Idukki Malabar Black Pepper",
+    variety: "Tellicherry Garbled Special (TGSEB)",
+    category: "Spices & Condiments",
+    region: "South India",
+    grade: "TGSEB Export Bold",
+    badge: "South India • Spice Board GI",
+    image: "assets/images/pepper.svg",
+    status: "retail",
+    statusLabel: "On Shelf • Kochi",
+    trustScore: 99.8,
+    harvestDate: "2026-10-16",
+    expiryDate: "2028-04-16",
+    packaging: "UV-Safe Glass & Kraft Seal",
+    farmer: {
+      name: "Joseph Mathew",
+      role: "Spice Estate Grower",
+      farm: "Periyar Spice Terraces",
+      location: "Kumily, Idukki, Kerala",
+      coordinates: "9.6031° N, 77.1615° E",
+      experience: "28 Years Cardamom & Pepper",
+      quote: "Sun-dried on bamboo mats in the Cardamom Hills for rich piperine bite and natural oils.",
+      tipCount: 244
+    },
+    specs: {
+      weightPerUnit: "250g Whole Peppercorns",
+      pesticideDetection: "0.00 ppm (Spices Board)",
+      ripenessWindow: "4.8% Piperine Potency"
+    },
+    qrPayload: "AGRI-2026-KER-9048",
+    createdAtMs: 1792850000000,
+    stages: [
+      {
+        id: "stage-1",
+        stageIndex: 1,
+        title: "Hill Estate Harvest",
+        facility: "Periyar Spice Terraces",
+        location: "Kumily, Idukki, Kerala",
+        date: "2026-10-16",
+        time: "07:30 IST",
+        operator: "Joseph Mathew",
+        status: "completed",
+        badge: "Single-Estate",
+        icon: "sprout",
+        metrics: [
+          { label: "Piperine", value: "4.8%", sub: "High potency" },
+          { label: "Drying", value: "Sun-Dried", sub: "Bamboo mats" }
+        ],
+        notes: "Hand-picked mature spikes sun-dried to 10.5% moisture.",
+        certificates: ["Spices Board India", "GI Malabar Pepper"]
+      },
+      {
+        id: "stage-2",
+        stageIndex: 2,
+        title: "Garbling & Steam Cleaning",
+        facility: "Kochi Spice Park QA",
+        location: "Puttady-Kochi Corridor, Kerala",
+        date: "2026-10-18",
+        time: "11:00 IST",
+        operator: "Spices Board QA",
+        status: "completed",
+        badge: "TGSEB Bold",
+        icon: "check-circle",
+        metrics: [
+          { label: "Berry Size", value: "4.75 mm+", sub: "TGSEB Grade" },
+          { label: "Bulk Density", value: "610 g/L", sub: "Export bold" }
+        ],
+        notes: "Size-graded and steam-cleaned without chemical fumigants.",
+        certificates: ["ISO 22000 Spice QA", "FSSAI"]
+      },
+      {
+        id: "stage-3",
+        stageIndex: 3,
+        title: "Regional Spice Hub",
+        facility: "Ernakulam Spice Vault",
+        location: "Ernakulam, Kerala",
+        date: "2026-10-20",
+        time: "16:00 IST",
+        operator: "Kochi Vault Node",
+        status: "completed",
+        badge: "Aroma Sealed",
+        icon: "thermometer",
+        metrics: [
+          { label: "Humidity", value: "50% RH", sub: "Oil lock" },
+          { label: "Vault", value: "Ernakulam", sub: "Airtight bins" }
+        ],
+        notes: "Stored in dehumidified vault to preserve essential oils.",
+        certificates: ["Spices Board Vault"]
+      },
+      {
+        id: "stage-4",
+        stageIndex: 4,
+        title: "Sealed City Transit",
+        facility: "Malabar Fresh Logistics",
+        location: "Ernakulam to Edappally, Kochi",
+        date: "2026-10-23",
+        time: "09:15 IST",
+        operator: "Kochi Fleet",
+        status: "completed",
+        badge: "Transit Verified",
+        icon: "truck",
+        metrics: [
+          { label: "Transit", value: "Express Van", sub: "Moisture barrier" },
+          { label: "Seal", value: "Intact", sub: "Tamper-proof" }
+        ],
+        notes: "Delivered to retail hub in moisture-barrier cartons.",
+        certificates: ["GPS Verified"]
+      },
+      {
+        id: "stage-5",
+        stageIndex: 5,
+        title: "Store Shelf & Retail",
+        facility: "Lulu Hypermarket — Edappally",
+        location: "Edappally, Kochi, Kerala 682024",
+        date: "2026-10-24",
+        time: "11:00 IST",
+        operator: "Kochi Retail Lead",
+        status: "completed",
+        badge: "Available Now",
+        icon: "store",
+        metrics: [
+          { label: "Pack", value: "250g Whole", sub: "On shelf" },
+          { label: "Origin", value: "Idukki Hills", sub: "Verified" }
+        ],
+        notes: "Available on Kerala spice aisle with Agribase QR seal.",
+        certificates: ["FSSAI Retail"]
+      }
+    ]
+  },
+
+  // 5. SOUTH INDIA - FRUITS (Madikeri, Coorg, Karnataka -> In-Transit Stage 3/5)
+  {
+    id: "AGRI-2026-KAR-6120",
     name: "Coorg Hass Avocados",
     variety: "Kodagu Shade-Grown Hass",
     category: "Fruits",
+    region: "South India",
     grade: "Grade A Estate Select",
-    badge: "In Transit (Stage 3/5)",
+    badge: "South India • In Transit (3/5)",
     image: "assets/images/avocado.jpg",
     status: "transit",
-    statusLabel: "In Cold Hub (Stage 3/5)",
-    trustScore: 96.4,
+    statusLabel: "In Transit (Stage 3/5)",
+    trustScore: 99.4,
     harvestDate: "2026-10-27",
     expiryDate: "2026-11-14",
     packaging: "Ventilated Kraft Ripening Crate",
-    carbonSavings: "-18% CO₂ Regional Reefer",
-    waterSaved: "360 Liters",
-    temperatureThreshold: { min: 4.0, max: 8.0, unit: "°C" },
-    telemetryHistory: [
-      { time: "Madikeri", temp: 7.5, humidity: 86 },
-      { time: "Mysuru QA", temp: 6.4, humidity: 88 },
-      { time: "Nelamangala", temp: 9.8, humidity: 84 }
-    ],
     farmer: {
       name: "Bopanna Cariappa",
       role: "Estate Cooperative Grower",
@@ -491,8 +564,8 @@ const DEFAULT_BATCHES = [
       pesticideDetection: "0.00 ppm (Clean Screen)",
       ripenessWindow: "Maturing in Transit"
     },
-    qrPayload: "AGRI-2026-AVO-5518",
-    createdAtMs: 1792972800000,
+    qrPayload: "AGRI-2026-KAR-6120",
+    createdAtMs: 1792800000000,
     stages: [
       {
         id: "stage-1",
@@ -506,8 +579,6 @@ const DEFAULT_BATCHES = [
         status: "completed",
         badge: "Harvest Verified",
         icon: "sprout",
-        temperatureC: 7.5,
-        humidityPct: 86,
         metrics: [
           { label: "Origin", value: "Coorg, KA", sub: "Western Ghats" },
           { label: "Dry Matter", value: "24.5%", sub: "Creamy maturity" }
@@ -518,7 +589,7 @@ const DEFAULT_BATCHES = [
       {
         id: "stage-2",
         stageIndex: 2,
-        title: "Packhouse Grading & Cooling",
+        title: "Packhouse Grading & Packing",
         facility: "Mysuru Agro Packhouse #1",
         location: "Hebbal Industrial Area, Mysuru",
         date: "2026-10-27",
@@ -527,52 +598,679 @@ const DEFAULT_BATCHES = [
         status: "completed",
         badge: "QA Pass",
         icon: "check-circle",
-        temperatureC: 6.4,
-        humidityPct: 88,
         metrics: [
-          { label: "Pre-Cooling", value: "6.4°C", sub: "Within safe band" },
-          { label: "Grade", value: "Estate Select", sub: "Zero blemishes" }
+          { label: "Grading", value: "Estate Select", sub: "Zero blemishes" },
+          { label: "Crate", value: "Kraft Ventilated", sub: "Padded" }
         ],
-        notes: "Hydro-cooled and packed in ventilated kraft crates.",
+        notes: "Sorted and packed into ventilated ripening crates.",
         certificates: ["FSSAI Certified"]
       },
       {
         id: "stage-3",
         stageIndex: 3,
-        title: "Regional Cold Storage Hub",
-        facility: "Nelamangala Cold Terminal #02",
+        title: "Regional Distribution Hub",
+        facility: "Nelamangala Agro Terminal #02",
         location: "Nelamangala, Bengaluru Rural, KA",
         date: "2026-10-28",
         time: "04:15 IST",
-        operator: "Nelamangala IoT Node",
+        operator: "Nelamangala Hub",
         status: "active",
-        badge: "Thermal Alert Logged",
+        badge: "Staged for Transit",
         icon: "thermometer",
-        temperatureC: 9.8,
-        humidityPct: 84,
         metrics: [
-          { label: "Chamber Temp", value: "9.8°C", sub: "Above 8.0°C max!" },
-          { label: "Alert", value: "+1.8°C Spike", sub: "Bay door check" }
+          { label: "Hub", value: "Nelamangala", sub: "Bengaluru Rural" },
+          { label: "Seal", value: "Verified", sub: "Ready for Stage 4" }
         ],
-        notes: "Brief loading bay temperature spike (9.8°C) flagged by IoT sensor; cooling restored. Ready for Stage 4 transit.",
-        certificates: ["NCCD Monitored"]
+        notes: "Staged at Nelamangala hub awaiting Stage 4 dispatch to Bengaluru retail.",
+        certificates: ["APEDA Monitored"]
+      }
+    ]
+  },
+
+  // 6. NORTH INDIA - PULSES (LEGUMES) (Jhansi, Uttar Pradesh -> Lucknow)
+  {
+    id: "AGRI-2026-UTT-3092",
+    name: "Bundelkhand Organic Toor Dal",
+    variety: "Unpolished Desi Arhar",
+    category: "Pulses (Legumes)",
+    region: "North India",
+    grade: "Grade A Unpolished",
+    badge: "North India • Zero Polish",
+    image: "assets/images/pulses.svg",
+    status: "retail",
+    statusLabel: "On Shelf • Lucknow",
+    trustScore: 99.5,
+    harvestDate: "2026-10-14",
+    expiryDate: "2027-08-14",
+    packaging: "Food-Grade Cotton-Lined Pouch",
+    farmer: {
+      name: "Mahendra Pratap Verma",
+      role: "Pulse Cooperative Farmer",
+      farm: "Betwa Krishi Sangh",
+      location: "Jhansi, Uttar Pradesh",
+      coordinates: "25.4484° N, 78.5685° E",
+      experience: "20 Years Rainfed Pulses",
+      quote: "Unpolished Arhar dal stone-split in small batches so natural protein and earthy aroma stay intact.",
+      tipCount: 119
+    },
+    specs: {
+      weightPerUnit: "1 kg Pouch",
+      pesticideDetection: "0.00 ppm (Clean Screen)",
+      ripenessWindow: "23% Natural Protein"
+    },
+    qrPayload: "AGRI-2026-UTT-3092",
+    createdAtMs: 1792750000000,
+    stages: [
+      {
+        id: "stage-1",
+        stageIndex: 1,
+        title: "Rainfed Crop Harvest",
+        facility: "Betwa Krishi Sangh",
+        location: "Jhansi, Uttar Pradesh",
+        date: "2026-10-14",
+        time: "07:15 IST",
+        operator: "Mahendra Pratap Verma",
+        status: "completed",
+        badge: "Rainfed Organic",
+        icon: "sprout",
+        metrics: [
+          { label: "Protein", value: "23.2%", sub: "Lab verified" },
+          { label: "Polish", value: "None", sub: "Zero oil/marble dust" }
+        ],
+        notes: "Nitrogen-fixing rainfed crop harvested in Bundelkhand.",
+        certificates: ["NPOP India Organic"]
+      },
+      {
+        id: "stage-2",
+        stageIndex: 2,
+        title: "Stone Splitting & Sortex",
+        facility: "Jhansi Dal Mill & Sortex",
+        location: "Jhansi Agro Park, UP",
+        date: "2026-10-16",
+        time: "12:30 IST",
+        operator: "Mill QA Lead",
+        status: "completed",
+        badge: "Unpolished Pass",
+        icon: "check-circle",
+        metrics: [
+          { label: "Moisture", value: "10.2%", sub: "Safe dry spec" },
+          { label: "Purity", value: "99.9%", sub: "Sortex cleaned" }
+        ],
+        notes: "Split on traditional chakki rollers and optically cleaned.",
+        certificates: ["FSSAI Approved"]
+      },
+      {
+        id: "stage-3",
+        stageIndex: 3,
+        title: "Regional Grain Hub",
+        facility: "Kanpur Dry Storage Node",
+        location: "Kanpur, Uttar Pradesh",
+        date: "2026-10-19",
+        time: "10:00 IST",
+        operator: "Kanpur Hub Node",
+        status: "completed",
+        badge: "Dry-Stored",
+        icon: "thermometer",
+        metrics: [
+          { label: "Hub", value: "Kanpur Node", sub: "Hermetic bins" },
+          { label: "Humidity", value: "49% RH", sub: "Pest-free" }
+        ],
+        notes: "Hermetic dry storage in Kanpur logistics hub.",
+        certificates: ["WDRA Standard"]
+      },
+      {
+        id: "stage-4",
+        stageIndex: 4,
+        title: "Express City Dispatch",
+        facility: "Awadh Agro Freight",
+        location: "Kanpur to Lucknow, UP",
+        date: "2026-10-21",
+        time: "08:30 IST",
+        operator: "UP Freight",
+        status: "completed",
+        badge: "Transit Verified",
+        icon: "truck",
+        metrics: [
+          { label: "Route", value: "NH-27 Express", sub: "90 km direct" },
+          { label: "Seal", value: "Intact", sub: "Verified" }
+        ],
+        notes: "Direct regional dispatch to Lucknow dark store.",
+        certificates: ["GPS Tracked"]
+      },
+      {
+        id: "stage-5",
+        stageIndex: 5,
+        title: "Store Shelf & Quick-Commerce",
+        facility: "Blinkit Store — Gomti Nagar",
+        location: "Gomti Nagar, Lucknow, UP 226010",
+        date: "2026-10-22",
+        time: "10:00 IST",
+        operator: "Lucknow Store Lead",
+        status: "completed",
+        badge: "Available Now",
+        icon: "store",
+        metrics: [
+          { label: "Pack", value: "1 kg Sealed", sub: "In stock" },
+          { label: "Freshness", value: "New Crop", sub: "Verified" }
+        ],
+        notes: "Available for quick home delivery in Lucknow.",
+        certificates: ["FSSAI Retail"]
+      }
+    ]
+  },
+
+  // 7. NORTH INDIA - OILSEEDS (Bharatpur, Rajasthan -> Jaipur)
+  {
+    id: "AGRI-2026-RAJ-4415",
+    name: "Bharatpur Yellow Mustard Seeds",
+    variety: "Pusa Bold High-Oil Sarson",
+    category: "Oilseeds",
+    region: "North India",
+    grade: "42% Oil Content Select",
+    badge: "North India • Cold-Press Grade",
+    image: "assets/images/mustard.svg",
+    status: "retail",
+    statusLabel: "On Shelf • Jaipur",
+    trustScore: 99.4,
+    harvestDate: "2026-10-15",
+    expiryDate: "2027-06-15",
+    packaging: "Moisture-Lock Kraft Sack",
+    farmer: {
+      name: "Dharampal Chaudhary",
+      role: "Oilseed Grower",
+      farm: "Brijbhoomi Kisan Cooperative",
+      location: "Bharatpur, Rajasthan",
+      coordinates: "27.2152° N, 77.5030° E",
+      experience: "25 Years Mustard Cultivation",
+      quote: "Rajasthan dry winter sunshine yields bold yellow mustard seeds rich in natural pungent oil.",
+      tipCount: 88
+    },
+    specs: {
+      weightPerUnit: "2 kg Seed Pack",
+      pesticideDetection: "0.00 ppm (FSSAI Clean)",
+      ripenessWindow: "42.4% Natural Oil"
+    },
+    qrPayload: "AGRI-2026-RAJ-4415",
+    createdAtMs: 1792700000000,
+    stages: [
+      {
+        id: "stage-1",
+        stageIndex: 1,
+        title: "Field Harvest & Winnowing",
+        facility: "Brijbhoomi Kisan Cooperative",
+        location: "Bharatpur, Rajasthan",
+        date: "2026-10-15",
+        time: "07:45 IST",
+        operator: "Dharampal Chaudhary",
+        status: "completed",
+        badge: "Harvest Verified",
+        icon: "sprout",
+        metrics: [
+          { label: "Oil Content", value: "42.4%", sub: "Kachi Ghani grade" },
+          { label: "Moisture", value: "7.8%", sub: "Sun-cured" }
+        ],
+        notes: "Cleanly winnowed bold yellow sarson seeds from Bharatpur.",
+        certificates: ["Agmark Grade-I"]
+      },
+      {
+        id: "stage-2",
+        stageIndex: 2,
+        title: "Gravity Cleaning & Lab Test",
+        facility: "Alwar Oilseed Grading Center",
+        location: "Alwar, Rajasthan",
+        date: "2026-10-17",
+        time: "14:00 IST",
+        operator: "Alwar Lab QA",
+        status: "completed",
+        badge: "Lab Tested",
+        icon: "check-circle",
+        metrics: [
+          { label: "Aflatoxin", value: "Not Detected", sub: "Lab cleared" },
+          { label: "Foreign Matter", value: "< 0.1%", sub: "Gravity cleaned" }
+        ],
+        notes: "Gravity-separated and lab tested for oil content.",
+        certificates: ["FSSAI Approved"]
+      },
+      {
+        id: "stage-3",
+        stageIndex: 3,
+        title: "Dry Storage Terminal",
+        facility: "Jaipur Agro Dry Terminal",
+        location: "Vishwakarma Industrial Area, Jaipur",
+        date: "2026-10-19",
+        time: "11:00 IST",
+        operator: "Jaipur Terminal",
+        status: "completed",
+        badge: "Stored Dry",
+        icon: "thermometer",
+        metrics: [
+          { label: "Terminal", value: "Jaipur VKI", sub: "Dry silos" },
+          { label: "Humidity", value: "45% RH", sub: "Dry lock" }
+        ],
+        notes: "Stored in low-humidity bins for retail dispatch.",
+        certificates: ["WDRA Warehouse"]
+      },
+      {
+        id: "stage-4",
+        stageIndex: 4,
+        title: "City Store Delivery",
+        facility: "PinkCity Agro Fleet",
+        location: "VKI to C-Scheme, Jaipur",
+        date: "2026-10-21",
+        time: "09:00 IST",
+        operator: "Jaipur Dispatch",
+        status: "completed",
+        badge: "Transit Verified",
+        icon: "truck",
+        metrics: [
+          { label: "Route", value: "Jaipur City", sub: "Direct van" },
+          { label: "Seal", value: "Intact", sub: "Verified" }
+        ],
+        notes: "Delivered in sealed kraft sacks to Jaipur retail store.",
+        certificates: ["GPS Verified"]
+      },
+      {
+        id: "stage-5",
+        stageIndex: 5,
+        title: "Retail Shelf Display",
+        facility: "Reliance Fresh — C-Scheme",
+        location: "C-Scheme, Jaipur, Rajasthan 302001",
+        date: "2026-10-22",
+        time: "10:30 IST",
+        operator: "Jaipur Store Lead",
+        status: "completed",
+        badge: "Available Now",
+        icon: "store",
+        metrics: [
+          { label: "Pack", value: "2 kg Sealed", sub: "In stock" },
+          { label: "Grade", value: "Kachi Ghani", sub: "Ready" }
+        ],
+        notes: "Stocked at Reliance Fresh Jaipur with Agribase QR.",
+        certificates: ["FSSAI Retail"]
+      }
+    ]
+  },
+
+  // 8. SOUTH INDIA - CEREALS & MILLETS (Mandya, Karnataka -> Bengaluru)
+  {
+    id: "AGRI-2026-KAR-8156",
+    name: "Mandya Organic Foxtail Millet",
+    variety: "Navane Heritage Millet",
+    category: "Cereals & Millets",
+    region: "South India",
+    grade: "Shree Anna Certified",
+    badge: "South India • Shree Anna",
+    image: "assets/images/millet.svg",
+    status: "retail",
+    statusLabel: "On Shelf • Bengaluru",
+    trustScore: 99.7,
+    harvestDate: "2026-10-17",
+    expiryDate: "2027-07-17",
+    packaging: "Recyclable Kraft Stand-Pouch",
+    farmer: {
+      name: "Nanjundaswamy Gowda",
+      role: "Millet Collective Farmer",
+      farm: "Cauvery Rainfed Collective",
+      location: "Mandya, Karnataka",
+      coordinates: "12.5218° N, 76.8951° E",
+      experience: "18 Years Millet Farming",
+      quote: "Foxtail millet thrives on minimal rain and builds farmer resilience with high fiber and iron.",
+      tipCount: 176
+    },
+    specs: {
+      weightPerUnit: "1 kg Unpolished",
+      pesticideDetection: "0.00 ppm (Organic Pass)",
+      ripenessWindow: "8.2g Fiber / 100g"
+    },
+    qrPayload: "AGRI-2026-KAR-8156",
+    createdAtMs: 1792650000000,
+    stages: [
+      {
+        id: "stage-1",
+        stageIndex: 1,
+        title: "Rainfed Millet Harvest",
+        facility: "Cauvery Rainfed Collective",
+        location: "Mandya, Karnataka",
+        date: "2026-10-17",
+        time: "07:00 IST",
+        operator: "Nanjundaswamy Gowda",
+        status: "completed",
+        badge: "Shree Anna",
+        icon: "sprout",
+        metrics: [
+          { label: "Water Saved", value: "70% Less", sub: "Vs paddy rice" },
+          { label: "Cultivar", value: "Navane", sub: "Heirloom seed" }
+        ],
+        notes: "Harvested by Mandya smallholders without chemical inputs.",
+        certificates: ["NPOP Organic", "Shree Anna Initiative"]
+      },
+      {
+        id: "stage-2",
+        stageIndex: 2,
+        title: "Gentle De-Hulling & Grading",
+        facility: "Mysuru Millet Processing Unit",
+        location: "Mysuru, Karnataka",
+        date: "2026-10-19",
+        time: "11:45 IST",
+        operator: "Millet Mill QA",
+        status: "completed",
+        badge: "Bran Intact",
+        icon: "check-circle",
+        metrics: [
+          { label: "Processing", value: "Single-Hull", sub: "Bran retained" },
+          { label: "Moisture", value: "10.6%", sub: "Dry safe" }
+        ],
+        notes: "De-hulled gently to keep nutrient-rich bran intact.",
+        certificates: ["FSSAI Certified"]
+      },
+      {
+        id: "stage-3",
+        stageIndex: 3,
+        title: "Regional Grain Hub",
+        facility: "Bengaluru South Grain Hub",
+        location: "Electronic City, Bengaluru",
+        date: "2026-10-21",
+        time: "15:20 IST",
+        operator: "Bengaluru Grain Node",
+        status: "completed",
+        badge: "Verified Hub",
+        icon: "thermometer",
+        metrics: [
+          { label: "Hub", value: "Bengaluru South", sub: "Dry grain hub" },
+          { label: "Humidity", value: "50% RH", sub: "Sealed" }
+        ],
+        notes: "Staged at Bengaluru dry grain hub.",
+        certificates: ["ISO 22000"]
+      },
+      {
+        id: "stage-4",
+        stageIndex: 4,
+        title: "Urban EV Dispatch",
+        facility: "Namma Green Courier",
+        location: "Electronic City to Koramangala",
+        date: "2026-10-23",
+        time: "08:00 IST",
+        operator: "Bengaluru EV Fleet",
+        status: "completed",
+        badge: "Zero-Emissions",
+        icon: "truck",
+        metrics: [
+          { label: "Fleet", value: "Electric Van", sub: "Intra-city" },
+          { label: "Seal", value: "Intact", sub: "Compliant" }
+        ],
+        notes: "Zero-emission urban delivery to Koramangala.",
+        certificates: ["Clean Freight"]
+      },
+      {
+        id: "stage-5",
+        stageIndex: 5,
+        title: "Quick-Commerce Shelf",
+        facility: "Swiggy Instamart — Koramangala",
+        location: "4th Block, Koramangala, Bengaluru",
+        date: "2026-10-23",
+        time: "10:15 IST",
+        operator: "Instamart Lead",
+        status: "completed",
+        badge: "10-Min Ready",
+        icon: "store",
+        metrics: [
+          { label: "Pack", value: "1 kg Pouch", sub: "In stock" },
+          { label: "Origin", value: "Mandya, KA", sub: "Verified" }
+        ],
+        notes: "Ready for 10-minute delivery in South Bengaluru.",
+        certificates: ["FSSAI Retail"]
+      }
+    ]
+  },
+
+  // 9. SOUTH INDIA - CASH & FIBRE CROPS (Guntur, Andhra Pradesh -> Hyderabad)
+  {
+    id: "AGRI-2026-AND-9812",
+    name: "Guntur Extra-Long Staple Cotton",
+    variety: "MCU-5 Sustainable Organic Bale",
+    category: "Cash & Fibre Crops",
+    region: "South India",
+    grade: "29mm+ Long Staple",
+    badge: "South India • Traceable Fibre",
+    image: "assets/images/cotton.svg",
+    status: "retail",
+    statusLabel: "At Depot • Hyderabad",
+    trustScore: 99.3,
+    harvestDate: "2026-10-10",
+    expiryDate: "2028-10-10",
+    packaging: "Organic Cotton Bale Wrap",
+    farmer: {
+      name: "Subba Rao Kamineni",
+      role: "Cotton Cooperative Lead",
+      farm: "Krishna Delta Fibre Farms",
+      location: "Guntur, Andhra Pradesh",
+      coordinates: "16.3067° N, 80.4365° E",
+      experience: "23 Years Better Cotton",
+      quote: "Hand-picked clean cotton free from plastic contamination so weavers get pure long-staple yarn.",
+      tipCount: 74
+    },
+    specs: {
+      weightPerUnit: "170 kg Standard Bale",
+      pesticideDetection: "GOTS Organic Compliant",
+      ripenessWindow: "29.5 mm Staple Length"
+    },
+    qrPayload: "AGRI-2026-AND-9812",
+    createdAtMs: 1792600000000,
+    stages: [
+      {
+        id: "stage-1",
+        stageIndex: 1,
+        title: "Clean Hand-Picked Harvest",
+        facility: "Krishna Delta Fibre Farms",
+        location: "Guntur, Andhra Pradesh",
+        date: "2026-10-10",
+        time: "07:00 IST",
+        operator: "Subba Rao Kamineni",
+        status: "completed",
+        badge: "Hand-Picked",
+        icon: "sprout",
+        metrics: [
+          { label: "Staple", value: "29.5 mm", sub: "Long fibre" },
+          { label: "Trash %", value: "< 1.8%", sub: "Hand-sorted" }
+        ],
+        notes: "Hand-picked into cotton sacks to avoid polypropylene contamination.",
+        certificates: ["GOTS Organic", "Better Cotton India"]
+      },
+      {
+        id: "stage-2",
+        stageIndex: 2,
+        title: "Roller Ginning & Bale QA",
+        facility: "Guntur Modern Ginning Mill",
+        location: "Guntur Industrial Park, AP",
+        date: "2026-10-13",
+        time: "14:20 IST",
+        operator: "CCI Fibre Grader",
+        status: "completed",
+        badge: "Micronaire 4.1",
+        icon: "check-circle",
+        metrics: [
+          { label: "Micronaire", value: "4.1 µg/in", sub: "Fine yarn grade" },
+          { label: "Strength", value: "29.2 g/tex", sub: "High tensile" }
+        ],
+        notes: "Roller-ginned and HVI-tested for fibre strength.",
+        certificates: ["CCI Graded", "ISO 9001"]
+      },
+      {
+        id: "stage-3",
+        stageIndex: 3,
+        title: "Dry Fibre Logistics Hub",
+        facility: "Vijayawada Fibre Terminal",
+        location: "Vijayawada, Andhra Pradesh",
+        date: "2026-10-16",
+        time: "11:00 IST",
+        operator: "AP Terminal Node",
+        status: "completed",
+        badge: "Dry-Locked",
+        icon: "thermometer",
+        metrics: [
+          { label: "Terminal", value: "Vijayawada", sub: "Covered yard" },
+          { label: "Humidity", value: "46% RH", sub: "Moisture safe" }
+        ],
+        notes: "Covered dry storage awaiting handloom mill dispatch.",
+        certificates: ["WDRA Warehouse"]
+      },
+      {
+        id: "stage-4",
+        stageIndex: 4,
+        title: "Interstate Freight Corridor",
+        facility: "Deccan Highway Freight",
+        location: "Vijayawada to Hyderabad",
+        date: "2026-10-19",
+        time: "06:45 IST",
+        operator: "Deccan Fleet",
+        status: "completed",
+        badge: "Transit Verified",
+        icon: "truck",
+        metrics: [
+          { label: "Corridor", value: "NH-65 Express", sub: "Sealed container" },
+          { label: "Seal", value: "Intact", sub: "Compliant" }
+        ],
+        notes: "Transported in weather-sealed container to Telangana.",
+        certificates: ["GPS Verified"]
+      },
+      {
+        id: "stage-5",
+        stageIndex: 5,
+        title: "Textile Craft Depot",
+        facility: "Hyderabad Handloom & Fibre Depot",
+        location: "Madhapur, Hyderabad, Telangana",
+        date: "2026-10-20",
+        time: "10:30 IST",
+        operator: "Depot Manager",
+        status: "completed",
+        badge: "Ready for Spinning",
+        icon: "store",
+        metrics: [
+          { label: "Bale ID", value: "AP-MCU5-09", sub: "In depot" },
+          { label: "Traceability", value: "100%", sub: "Farm-to-Mill" }
+        ],
+        notes: "Delivered to Telangana spinning cooperative with QR bale tag.",
+        certificates: ["Handloom Mark Ready"]
+      }
+    ]
+  },
+
+  // 10. NORTH INDIA - VEGETABLES & TUBERS (Agra, Uttar Pradesh -> In-Transit Stage 3/5)
+  {
+    id: "AGRI-2026-UTT-5270",
+    name: "Agra Himalayan Red Potatoes",
+    variety: "Kufri Sindhuri Red-Skin",
+    category: "Vegetables & Tubers",
+    region: "North India",
+    grade: "Grade A Table Select",
+    badge: "North India • In Transit (3/5)",
+    image: "assets/images/potato.svg",
+    status: "transit",
+    statusLabel: "In Transit (Stage 3/5)",
+    trustScore: 99.1,
+    harvestDate: "2026-10-26",
+    expiryDate: "2026-12-10",
+    packaging: "Ventilated Mesh Crate",
+    farmer: {
+      name: "Raghavendra Singh",
+      role: "Tuber Specialist Farmer",
+      farm: "Yamuna Alluvial Farms",
+      location: "Agra, Uttar Pradesh",
+      coordinates: "27.1767° N, 78.0081° E",
+      experience: "21 Years Seed & Table Potato",
+      quote: "Sandy Yamuna loam produces firm, earthy red-skinned potatoes ideal for roasting and curries.",
+      tipCount: 64
+    },
+    specs: {
+      weightPerUnit: "2 kg Mesh Pack",
+      pesticideDetection: "0.00 ppm (Clean Screen)",
+      ripenessWindow: "Firm Table Grade"
+    },
+    qrPayload: "AGRI-2026-UTT-5270",
+    createdAtMs: 1792550000000,
+    stages: [
+      {
+        id: "stage-1",
+        stageIndex: 1,
+        title: "Alluvial Loam Harvest",
+        facility: "Yamuna Alluvial Farms",
+        location: "Agra, Uttar Pradesh",
+        date: "2026-10-26",
+        time: "06:45 IST",
+        operator: "Raghavendra Singh",
+        status: "completed",
+        badge: "Harvest Verified",
+        icon: "sprout",
+        metrics: [
+          { label: "Origin", value: "Agra, UP", sub: "Yamuna basin" },
+          { label: "Dry Matter", value: "21.4%", sub: "Low sugar" }
+        ],
+        notes: "Cured naturally for skin set before grading.",
+        certificates: ["IndiaGAP Certified"]
+      },
+      {
+        id: "stage-2",
+        stageIndex: 2,
+        title: "Brushing & Size Grading",
+        facility: "Agra Tuber Packhouse",
+        location: "Fatehabad Rd, Agra, UP",
+        date: "2026-10-27",
+        time: "12:00 IST",
+        operator: "Agra QA Team",
+        status: "completed",
+        badge: "QA Pass",
+        icon: "check-circle",
+        metrics: [
+          { label: "Sorting", value: "Dry-Brushed", sub: "Zero soil" },
+          { label: "Size", value: "45–60 mm", sub: "Uniform pack" }
+        ],
+        notes: "Dry-brushed and packed into breathable mesh crates.",
+        certificates: ["FSSAI Certified"]
+      },
+      {
+        id: "stage-3",
+        stageIndex: 3,
+        title: "Regional Distribution Hub",
+        facility: "Kundli Agro Terminal",
+        location: "Kundli, Sonipat, Haryana",
+        date: "2026-10-28",
+        time: "05:30 IST",
+        operator: "Kundli Hub",
+        status: "active",
+        badge: "Staged for Transit",
+        icon: "thermometer",
+        metrics: [
+          { label: "Hub", value: "Kundli Terminal", sub: "NCR Gateway" },
+          { label: "Seal", value: "Verified", sub: "Ready for Stage 4" }
+        ],
+        notes: "Consolidated at Kundli hub and awaiting Stage 4 dispatch to NCR stores.",
+        certificates: ["APEDA Verified"]
       }
     ]
   }
 ];
 
 /**
- * Seeds DEFAULT_BATCHES into L4 LedgerStore through L3 LedgerEngine on first launch.
+ * Seeds the 10-entry Pan-India Agribase catalog into L4 LedgerStore on first launch.
  */
 async function seedInitialLedgerIfEmpty() {
   if (!window.LedgerEngine || !window.LedgerStore) return;
   try {
     if (typeof localStorage !== "undefined") {
-      localStorage.removeItem("agritrace_batches_db_v3");
-      localStorage.removeItem("agritrace_l4_blocks_v4");
-      localStorage.removeItem("agritrace_l4_profiles_v4");
+      [
+        "agritrace_batches_db_v3",
+        "agritrace_l4_blocks_v4",
+        "agritrace_l4_profiles_v4",
+        "agritrace_l4_blocks_v5",
+        "agritrace_l4_profiles_v5",
+        "agribase_l4_blocks_v1",
+        "agribase_l4_profiles_v1",
+        "agribase_l4_blocks_v2",
+        "agribase_l4_profiles_v2"
+      ].forEach((legacyKey) => localStorage.removeItem(legacyKey));
     }
   } catch (e) {}
+
   if (LedgerStore.hasData()) return;
 
   await LedgerEngine.ensureGenesis();

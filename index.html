@@ -98,10 +98,16 @@
             <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
           </svg>
         </button>
-        <button class="icon-btn" id="btn-sound-toggle" title="Toggle Sound Feedback">
+        <button class="icon-btn" id="btn-sound-toggle" title="Toggle Sound Feedback" aria-label="Toggle Sound Feedback">
           <svg id="sound-icon-on" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
             <path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+          </svg>
+        </button>
+        <button class="icon-btn" id="btn-settings-modal" title="Settings, Database &amp; Hashes" aria-label="Open Settings and Database Inspector">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="3"></circle>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
           </svg>
         </button>
       </div>
@@ -117,7 +123,7 @@
         <div class="scanner-hero-header">
           <div class="scanner-hero-titles">
             <h2>Scan Produce QR Code</h2>
-            <p>Scan a produce box QR tag or upload an image to reveal origin, cold chain IoT telemetry, and whole journey verification.</p>
+            <p>Scan a produce box QR tag or upload an image to reveal farm origin and whole journey verification.</p>
           </div>
 
           <!-- Scan Action Buttons -->
@@ -145,7 +151,7 @@
                 <circle cx="11" cy="11" r="8"></circle>
                 <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
               </svg>
-              <input type="text" id="input-batch-search" placeholder="Enter Batch ID (e.g. AGRI-2026-MNG-9842)...">
+              <input type="text" id="input-batch-search" placeholder="Enter Batch ID (e.g. AGRI-2026-HIM-1041)...">
               <button class="btn-primary" id="btn-submit-search" style="padding: 8px 14px; font-size: 0.8rem;">
                 Search
               </button>
@@ -168,12 +174,67 @@
         </div>
       </section>
 
+      <!-- Live 7-Day Farm Weather Forecast (Fetched on every page load) -->
+      <section class="weather-strip-card glass-panel" id="weekly-weather-card">
+        <div class="weather-strip-header">
+          <div class="weather-strip-title-wrap">
+            <span class="weather-icon-badge" aria-hidden="true">☀️</span>
+            <div>
+              <h3 id="weather-location-title">7-Day Farm Weather • Kinnaur, Himachal Pradesh</h3>
+              <p id="weather-status-subtitle">Fetching live weekly forecast...</p>
+            </div>
+          </div>
+          <div class="weather-strip-actions">
+            <span class="stage-badge badge-completed" id="weather-source-badge">Live Forecast</span>
+            <button type="button" class="btn-secondary" id="btn-refresh-weather" style="padding: 6px 12px; font-size: 0.78rem;">
+              Refresh
+            </button>
+          </div>
+        </div>
+        <div class="weekly-weather-grid" id="weekly-weather-grid">
+          <!-- Populated dynamically on load -->
+        </div>
+      </section>
+
+      <!-- Home Customer Care Support: AgroAi -->
+      <section class="ai-agent-card support-widget-card glass-panel" id="home-ai-card" aria-label="AgroAi Produce Support">
+        <div class="support-widget-topbar">
+          <div class="ai-agent-title-wrap">
+            <div class="support-avatar-circle" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+              </svg>
+              <span class="support-online-dot"></span>
+            </div>
+            <div>
+              <h3>AgroAi <span class="support-status-text" id="home-ai-provider-pill">• Online</span></h3>
+              <p id="home-ai-subtitle">Produce Customer Care • Ask about origin, freshness &amp; recipes</p>
+            </div>
+          </div>
+          <button type="button" class="support-clear-btn" id="btn-home-ai-clear">Clear</button>
+        </div>
+
+        <div class="support-widget-body">
+          <div class="ai-chat-feed" id="home-ai-messages"></div>
+
+          <div class="ai-quick-prompts" id="home-ai-prompts">
+            <button type="button" class="ai-prompt-chip" data-prompt="Tell me about Himachal Kinnaur Apples">Himachal Apples</button>
+            <button type="button" class="ai-prompt-chip" data-prompt="What produce is available right now?">Available Produce</button>
+            <button type="button" class="ai-prompt-chip" data-prompt="How should I store fresh produce?">Storage Tips</button>
+          </div>
+
+          <form class="ai-input-row support-composer" id="home-ai-form">
+            <input type="text" class="form-control support-input" id="home-ai-input" placeholder="Ask AgroAi about any produce item..." autocomplete="off">
+            <button type="submit" class="btn-primary support-send-btn" id="btn-home-ai-send">Send</button>
+          </form>
+        </div>
+      </section>
+
       <!-- Whole Chain Provenance Results (Revealed after QR scan or Batch ID entered) -->
       <div id="trace-results-container" style="display: none;">
-        <!-- L3 Chain Integrity & L2 Cold-Chain Alert Banners -->
+        <!-- Chain Integrity Banner -->
         <div class="trace-banners-stack">
           <div id="trace-integrity-banner" class="status-alert-banner banner-ok"></div>
-          <div id="cold-chain-alert-banner" class="status-alert-banner banner-info"></div>
         </div>
 
         <!-- Active Produce Hero Banner -->
@@ -200,7 +261,7 @@
                 <rect x="3" y="14" width="7" height="7"></rect>
                 <rect x="14" y="14" width="7" height="7"></rect>
               </svg>
-              <span id="produce-batch-id">AGRI-2026-MNG-9842</span>
+              <span id="produce-batch-id">AGRI-2026-HIM-1041</span>
               <button class="copy-icon-btn" id="btn-copy-batch-id" title="Copy Batch ID">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                   <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
@@ -356,24 +417,8 @@
         <!-- Rendered dynamically by app.js -->
       </section>
 
-      <!-- Cold-Chain Telemetry & Supply Route Map -->
+      <!-- Supply Route Map -->
       <section class="telemetry-and-map-grid">
-        <div class="telemetry-card glass-panel">
-          <div class="card-title-bar">
-            <h3>
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color: var(--cyan-400);">
-                <path d="M14 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26a4.5 4.5 0 1 0 5 0z"></path>
-              </svg>
-              Cold-Chain Temperature Telemetry
-            </h3>
-            <div class="telemetry-legend">
-              <span><span class="legend-dot" style="background: #22d3ee;"></span> Temp (°C)</span>
-              <span><span class="legend-dot" style="background: #ef4444;"></span> Breach Alert</span>
-            </div>
-          </div>
-          <div class="chart-svg-container" id="telemetry-chart-container"></div>
-        </div>
-
         <div class="route-map-card glass-panel">
           <div class="card-title-bar">
             <h3>
@@ -477,7 +522,41 @@
       <div class="glass-panel" style="padding: 28px; margin-bottom: 24px;">
         <div class="scanner-hero-titles" style="margin-bottom: 16px;">
           <h2>Add &amp; Mint Produce Batch</h2>
-          <p>Enter the farm origin (required). Produce, store, and cold-chain details are optional and fill with Indian market defaults.</p>
+          <p>Fill out the form below or ask <strong>AgroAi Support</strong> to verify details and add produce for you.</p>
+        </div>
+
+        <!-- Add & Mint Customer Care Support: AgroAi -->
+        <div class="ai-agent-card support-widget-card ai-mint-copilot" id="mint-ai-card" aria-label="AgroAi Batch Support">
+          <div class="support-widget-topbar">
+            <div class="ai-agent-title-wrap">
+              <div class="support-avatar-circle" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                  <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+                </svg>
+                <span class="support-online-dot"></span>
+              </div>
+              <div>
+                <h3>AgroAi <span class="support-status-text" id="mint-ai-provider-pill">• Online</span></h3>
+                <p>Harvest Entry Support • Tell me what to add, review &amp; edit before saving</p>
+              </div>
+            </div>
+            <button type="button" class="support-clear-btn" id="btn-mint-ai-clear">Clear</button>
+          </div>
+
+          <div class="support-widget-body">
+            <div class="ai-chat-feed ai-chat-feed-compact" id="mint-ai-messages"></div>
+
+            <div class="ai-quick-prompts" id="mint-ai-prompts">
+              <button type="button" class="ai-prompt-chip" data-mint-prompt="Add Nagpur Santra Oranges from Maharashtra by farmer Suresh Deshmukh">+ Nagpur Oranges (Maharashtra)</button>
+              <button type="button" class="ai-prompt-chip" data-mint-prompt="Add Wayanad Organic Turmeric from Kerala as Stage 1 only">+ Wayanad Turmeric (Kerala)</button>
+              <button type="button" class="ai-prompt-chip" data-mint-prompt="Suggest a produce item to add">Suggest Produce</button>
+            </div>
+
+            <form class="ai-input-row support-composer" id="mint-ai-form">
+              <input type="text" class="form-control support-input" id="mint-ai-input" placeholder="e.g. Add Nashik grapes from Maharashtra, farmer Ramesh Patil..." autocomplete="off">
+              <button type="submit" class="btn-primary support-send-btn" id="btn-mint-ai-send">Send</button>
+            </form>
+          </div>
         </div>
 
         <!-- Quick Autofill Bar -->
@@ -534,9 +613,9 @@
             <div class="form-facility-card">
               <div class="facility-card-header">
                 <span class="facility-step-pill">Optional</span>
-                <h3>Produce, Store &amp; Cold-Chain Details</h3>
+                <h3>Produce &amp; Store Details</h3>
               </div>
-              <p class="facility-card-desc">Optional crop details, Indian retail store, and temperature alert range.</p>
+              <p class="facility-card-desc">Optional crop details and the Indian retail store where the QR tag is scanned.</p>
 
               <div class="form-group">
                 <label class="form-label" for="form-name">Produce Name <span style="color: var(--text-muted); font-size: 0.78rem; font-weight: normal;">(Optional)</span></label>
@@ -565,9 +644,17 @@
                 <label class="form-label" for="form-image-preset">Produce Image <span style="color: var(--text-muted); font-size: 0.78rem; font-weight: normal;">(Optional)</span></label>
                 <select class="form-control" id="form-image-preset">
                   <option value="assets/images/strawberry.jpg" selected>Fresh Berries / Vine Fruit</option>
-                  <option value="assets/images/mango.jpg">Ratnagiri Alphonso Mangoes</option>
+                  <option value="assets/images/mango.jpg">Alphonso Mangoes</option>
                   <option value="assets/images/lettuce.jpg">Nilgiri Hydroponic Lettuce</option>
                   <option value="assets/images/avocado.jpg">Coorg Estate Avocados</option>
+                  <option value="assets/images/apple.svg">Himachal Kinnaur Apples</option>
+                  <option value="assets/images/basmati.svg">Punjab Basmati Rice</option>
+                  <option value="assets/images/millet.svg">Mandya Foxtail Millet</option>
+                  <option value="assets/images/pulses.svg">Bundelkhand Toor Dal</option>
+                  <option value="assets/images/mustard.svg">Bharatpur Mustard Seeds</option>
+                  <option value="assets/images/pepper.svg">Idukki Black Pepper</option>
+                  <option value="assets/images/potato.svg">Agra Red Potatoes</option>
+                  <option value="assets/images/cotton.svg">Guntur Staple Cotton</option>
                 </select>
               </div>
 
@@ -579,21 +666,6 @@
               <div class="form-group">
                 <label class="form-label" for="form-store-loc">Store Location <span style="color: var(--text-muted); font-size: 0.78rem; font-weight: normal;">(Optional)</span></label>
                 <input type="text" class="form-control" id="form-store-loc" placeholder="e.g. Bandra West, Mumbai 400050">
-              </div>
-
-              <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px;">
-                <div class="form-group">
-                  <label class="form-label" for="form-temp-min">Safe Min °C</label>
-                  <input type="number" step="0.1" class="form-control" id="form-temp-min" value="2.0">
-                </div>
-                <div class="form-group">
-                  <label class="form-label" for="form-temp-max">Safe Max °C</label>
-                  <input type="number" step="0.1" class="form-control" id="form-temp-max" value="8.0">
-                </div>
-                <div class="form-group">
-                  <label class="form-label" for="form-cold-temp">Sensor °C</label>
-                  <input type="number" step="0.1" class="form-control" id="form-cold-temp" value="4.2">
-                </div>
               </div>
 
               <div class="form-group">
@@ -701,13 +773,18 @@
         </div>
       </div>
 
-      <div style="display: flex; justify-content: space-between; align-items: center;">
-        <span style="font-size: 0.82rem; color: var(--text-muted);">
+      <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;">
+        <span id="scanner-camera-status" style="font-size: 0.82rem; color: var(--text-muted);">
           Camera feed processed entirely client-side.
         </span>
-        <button class="btn-secondary" id="btn-modal-stop-camera" style="padding: 8px 16px;">
-          Cancel
-        </button>
+        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+          <button class="btn-secondary" type="button" id="btn-modal-upload-qr" style="padding: 8px 14px;">
+            Upload QR Image Instead
+          </button>
+          <button class="btn-secondary" type="button" id="btn-modal-stop-camera" style="padding: 8px 16px;">
+            Cancel
+          </button>
+        </div>
       </div>
     </div>
   </div>
@@ -729,13 +806,13 @@
             <div style="font-size: 0.7rem; font-weight: 800; text-transform: uppercase; color: #047857; letter-spacing: 0.05em;">
               CERTIFIED ORGANIC PRODUCE • AGRITRACE 360
             </div>
-            <h3 id="label-produce-name">Ratnagiri Alphonso Mangoes</h3>
-            <div style="font-size: 0.8rem; color: #4b5563;" id="label-produce-farm">Sahyadri Bio-Orchards</div>
+            <h3 id="label-produce-name">Himachal Kinnaur Apples</h3>
+            <div style="font-size: 0.8rem; color: #4b5563;" id="label-produce-farm">Sutlej Valley High Orchards</div>
           </div>
           <div style="text-align: right;">
             <div style="font-size: 0.72rem; font-weight: 700; color: #1f2937;">BATCH NO.</div>
             <div style="font-family: var(--font-mono); font-size: 0.85rem; font-weight: 800; color: #047857;" id="label-batch-id">
-              AGRI-2026-MNG-9842
+              AGRI-2026-HIM-1041
             </div>
           </div>
         </div>
@@ -746,7 +823,7 @@
             <div><strong>Best Before:</strong> <span id="label-expiry-date">2026-11-06</span></div>
             <div><strong>Quality Grade:</strong> <span id="label-quality-grade">Grade A+ Export</span></div>
             <div><strong>Status:</strong> <span id="label-temp-range">Available in Store</span></div>
-            <div><strong>Integrity Hash:</strong> <span id="label-mini-hash" style="font-family: var(--font-mono); font-size: 0.7rem;">0x4a9f...e18b</span></div>
+            <div><strong>Verification:</strong> <span id="label-mini-hash">SHA-256 Chain Sealed</span></div>
           </div>
 
           <div class="label-qr-box">
@@ -813,6 +890,61 @@
     </div>
   </div>
 
+  <!-- ========================================================================
+       MODAL 4: SETTINGS, DATABASE & HASHES INSPECTOR
+       ======================================================================== -->
+  <div class="modal-backdrop" id="modal-settings">
+    <div class="modal-container settings-modal-container">
+      <button class="modal-close-btn" id="btn-close-settings-modal" aria-label="Close settings">&times;</button>
+      <div class="settings-modal-header">
+        <div>
+          <h3 style="font-size: 1.3rem; font-weight: 800; margin-bottom: 3px;">Settings &amp; Agribase Inspector</h3>
+          <p style="color: var(--text-secondary); font-size: 0.84rem;">
+            Inspect the complete <strong>Agribase</strong> append-only database, SHA-256 block hashes, parent links, and app preferences.
+          </p>
+        </div>
+      </div>
+
+      <!-- Quick Controls & Actions -->
+      <div class="settings-actions-row">
+        <button type="button" class="btn-secondary" id="btn-settings-theme">Toggle Dark / Light</button>
+        <button type="button" class="btn-secondary" id="btn-settings-reverify">Recompute &amp; Verify Chain</button>
+        <button type="button" class="btn-secondary" id="btn-settings-export-json">Export Agribase JSON</button>
+        <button type="button" class="btn-secondary" id="btn-settings-reset-db" style="color: #dc2626; border-color: #fecaca;">Reset Agribase Demo DB</button>
+      </div>
+
+      <!-- Cryptographic Summary Strip -->
+      <div class="settings-summary-grid">
+        <div class="hero-stat-box">
+          <div class="hero-stat-label">Agribase Blocks</div>
+          <div class="hero-stat-value" id="settings-total-blocks">0</div>
+        </div>
+        <div class="hero-stat-box">
+          <div class="hero-stat-label">Agribase Batches</div>
+          <div class="hero-stat-value" id="settings-total-batches">0</div>
+        </div>
+        <div class="hero-stat-box">
+          <div class="hero-stat-label">Chain Integrity</div>
+          <div class="hero-stat-value verified" id="settings-chain-status">Verified</div>
+        </div>
+        <div class="hero-stat-box">
+          <div class="hero-stat-label">Merkle Root</div>
+          <div class="hero-stat-value" id="settings-merkle-root" style="font-size: 0.78rem; font-family: var(--font-mono);">Computing...</div>
+        </div>
+      </div>
+
+      <!-- Inspector Tabs -->
+      <div class="settings-subtabs">
+        <button type="button" class="directory-chip-btn active" id="settings-tab-blocks">Agribase Blocks &amp; Hashes</button>
+        <button type="button" class="directory-chip-btn" id="settings-tab-batches">Agribase Produce Table</button>
+      </div>
+
+      <div id="settings-inspector-content" class="settings-inspector-scroll">
+        <!-- Populated dynamically when Settings modal opens -->
+      </div>
+    </div>
+  </div>
+
   <!-- Toast Notification Area -->
   <div class="toast-container" id="toast-container"></div>
 
@@ -823,5 +955,6 @@
   <script src="js/ledger.js"></script>
   <script src="js/qr-scanner.js"></script>
   <script src="js/app.js"></script>
+  <script src="js/ai-agents.js"></script>
 </body>
 </html>
